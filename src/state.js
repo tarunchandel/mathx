@@ -112,6 +112,10 @@ const DEFAULT_STATE = {
   weekendWarriorExpiry: null,
   megaPhoneExpiry: null,
   doubleDipExpiry: null,
+  xpExtravaganzaExpiry: null,
+  plectrumPowerExpiry: null,
+  energyDrinkExpiry: null,
+  turboTimerExpiry: null,
   morningSunLastDate: null,
   streakFreezeActive: false,
 
@@ -381,7 +385,8 @@ class StateManager {
   }
 
   useItem(itemKey) {
-    if (this.state.inventory[itemKey] > 0) {
+    if (!this.state.inventory) this.state.inventory = {};
+    if ((this.state.inventory[itemKey] || 0) > 0) {
       this.state.inventory[itemKey]--;
       this._save();
       this._notify('inventory', this.state.inventory);
@@ -717,9 +722,14 @@ class StateManager {
     return Date.now() < this.state.coffeeBoostExpiry;
   }
 
+  _extendBoost(key, durationMs) {
+    const now = Date.now();
+    const base = this.state[key] && this.state[key] > now ? this.state[key] : now;
+    this.set(key, base + durationMs);
+  }
+
   activateCoffeeBoost() {
-    const expiry = Date.now() + 30 * 60 * 1000;
-    this.set('coffeeBoostExpiry', expiry);
+    this._extendBoost('coffeeBoostExpiry', 30 * 60 * 1000);
   }
 
   isWeekendWarriorActive() {
@@ -728,7 +738,7 @@ class StateManager {
   }
 
   activateWeekendWarrior() {
-    this.set('weekendWarriorExpiry', Date.now() + 60 * 60 * 1000);
+    this._extendBoost('weekendWarriorExpiry', 60 * 60 * 1000);
   }
 
   isMegaPhoneActive() {
@@ -737,7 +747,7 @@ class StateManager {
   }
 
   activateMegaPhone() {
-    this.set('megaPhoneExpiry', Date.now() + 7 * 24 * 60 * 60 * 1000);
+    this._extendBoost('megaPhoneExpiry', 7 * 24 * 60 * 60 * 1000);
   }
 
   isDoubleDipActive() {
@@ -746,7 +756,51 @@ class StateManager {
   }
 
   activateDoubleDip() {
-    this.set('doubleDipExpiry', Date.now() + 60 * 60 * 1000);
+    this._extendBoost('doubleDipExpiry', 60 * 60 * 1000);
+  }
+
+  isXpExtravaganzaActive() {
+    if (!this.state.xpExtravaganzaExpiry) return false;
+    return Date.now() < this.state.xpExtravaganzaExpiry;
+  }
+
+  activateXpExtravaganza() {
+    this._extendBoost('xpExtravaganzaExpiry', 60 * 60 * 1000);
+  }
+
+  isPlectrumPowerActive() {
+    if (!this.state.plectrumPowerExpiry) return false;
+    return Date.now() < this.state.plectrumPowerExpiry;
+  }
+
+  activatePlectrumPower() {
+    this._extendBoost('plectrumPowerExpiry', 60 * 60 * 1000);
+  }
+
+  isEnergyDrinkActive() {
+    if (!this.state.energyDrinkExpiry) return false;
+    return Date.now() < this.state.energyDrinkExpiry;
+  }
+
+  activateEnergyDrink() {
+    this._extendBoost('energyDrinkExpiry', 30 * 60 * 1000);
+  }
+
+  isTurboTimerActive() {
+    if (!this.state.turboTimerExpiry) return false;
+    return Date.now() < this.state.turboTimerExpiry;
+  }
+
+  activateTurboTimer() {
+    this._extendBoost('turboTimerExpiry', 30 * 60 * 1000);
+  }
+
+  getGoatPlectrumReward(correctCount) {
+    let plectrums = Math.floor((Number(correctCount) || 0) / 2);
+    if (plectrums <= 0) return 0;
+    if (this.state.plectrum2xPerma) plectrums *= 2;
+    if (this.isPlectrumPowerActive()) plectrums *= 2;
+    return plectrums;
   }
 
   canUseMorningSun() {

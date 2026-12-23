@@ -1721,6 +1721,7 @@ body {
   padding: var(--space-md);
   gap: var(--space-sm);
   overflow-y: auto;
+  min-height: 0;
   max-height: 100%;
 }
 
@@ -3468,4 +3469,134 @@ body {
 }
 .daily-tier-pill.locked {
   opacity: 0.5;
+}
+
+/* ===== Status & Exclusive Cosmetics ===== */
+.profile-avatar.rainbow-aura {
+  box-shadow:
+    0 0 0 3px rgba(236, 72, 153, 0.7),
+    0 0 0 6px rgba(124, 58, 237, 0.5),
+    0 0 22px rgba(6, 182, 212, 0.65);
+  animation: rainbowAuraSpin 3s linear infinite;
+}
+@keyframes rainbowAuraSpin {
+  0% { filter: hue-rotate(0deg); }
+  100% { filter: hue-rotate(360deg); }
+}
+
+.platinum-frame {
+  border: 2px solid #e2e8f0 !important;
+  box-shadow: 0 0 20px rgba(226, 232, 240, 0.45), inset 0 0 14px rgba(226, 232, 240, 0.25) !important;
+}
+
+.midnight-halo {
+  box-shadow:
+    0 0 0 1px rgba(167, 139, 250, 0.7),
+    0 0 26px rgba(139, 92, 246, 0.45),
+    inset 0 0 18px rgba(139, 92, 246, 0.16);
+}
+
+.profile-header-card.star-burst {
+  position: relative;
+  overflow: hidden;
+}
+.profile-header-card.star-burst::after {
+  content: '✦  ✧  ✦';
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  font-size: 13px;
+  color: var(--accent-gold);
+  opacity: 0.85;
+  letter-spacing: 2px;
+  animation: sparkleTwinkle 2s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes sparkleTwinkle {
+  0% { opacity: 0.4; transform: scale(0.92); }
+  100% { opacity: 1; transform: scale(1.08); }
+}
+
+.crown-float {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 20px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.6));
+  pointer-events: none;
+  z-index: 2;
+}
+
+.profile-header-card.has-crown {
+  padding-top: calc(var(--space-2xl) + 10px);
+}
+
+.profile-name.galaxy-name {
+  background: linear-gradient(90deg, #818cf8, #c084fc, #38bdf8, #e879f9, #818cf8);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: holographic 4s linear infinite;
+}
+
+.profile-name.diamond-name {
+  background: linear-gradient(90deg, #e0f2fe, #67e8f9, #f8fafc, #a5f3fc, #e0f2fe);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 0 8px rgba(103, 232, 249, 0.55));
+  animation: holographic 2.6s linear infinite;
+}
+
+.status-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: var(--space-sm);
+}
+
+.status-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface-glass);
+  border: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.status-badge-pill.god-mode {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.35), rgba(245, 158, 11, 0.35));
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
+}
+
+.sparkle-unicorn {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 8px rgba(249, 168, 212, 0.8);
+}
+
+.sparkle-cosmic {
+  width: 10px;
+  height: 4px;
+  border-radius: 99px;
+  box-shadow: 0 0 10px rgba(129, 140, 248, 0.9);
+}
+
+.sparkle-lightning {
+  width: 5px;
+  height: 11px;
+  border-radius: 2px;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.95);
 }

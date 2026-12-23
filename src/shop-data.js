@@ -16,7 +16,7 @@ const SHOP_CATEGORIES = {
       { id: 'fiftyFifty',   name: '50/50',          emoji: '🎯', description: 'Show two possible answers — you pick the right one.',       price: 600,  currency: 'coins', stackable: true, maxStack: 10 },
       { id: 'crystalBall',  name: 'Crystal Ball',   emoji: '🔮', description: 'Reveal the first digit of the next answer.',                price: 400,  currency: 'coins', stackable: true, maxStack: 10 },
       { id: 'hintMaster',   name: 'Hint Master',    emoji: '💡', description: 'Get a strategic hint for one question.',                    price: 350,  currency: 'coins', stackable: true, maxStack: 10 },
-      { id: 'shieldWall',   name: 'Shield Wall',    emoji: '🛡️', description: 'Absorbs the first wrong answer of every set in this run.', price: 1200, currency: 'coins', stackable: true, maxStack: 5  },
+      { id: 'shieldWall',   name: 'Shield Wall',    emoji: '🛡️', description: 'Absorbs up to 2 wrong answers or timeouts in this run.', price: 1200, currency: 'coins', stackable: true, maxStack: 5  },
       { id: 'doubleOrNothing', name: 'Double or Nothing', emoji: '🎲', description: 'Stake current set coins for a 2× payout if perfect.', price: 800, currency: 'coins', stackable: true, maxStack: 5 },
       { id: 'phoneAFriend', name: 'Phone a Friend', emoji: '📞', description: 'Skip one question without penalty. No coins for it.',      price: 500,  currency: 'coins', stackable: true, maxStack: 5  },
       { id: 'rewindTime',   name: 'Rewind Time',    emoji: '⏪', description: 'Re-attempt the last question you got wrong.',               price: 900,  currency: 'coins', stackable: true, maxStack: 3  },
@@ -40,7 +40,7 @@ const SHOP_CATEGORIES = {
       { id: 'morningSun',     name: 'Morning Sun',    emoji: '🌅', description: 'First set of the day pays 2× set coins. Resets at midnight.', price: 2200, currency: 'coins', stackable: true, maxStack: 3 },
       { id: 'doubleDip',      name: 'Double Dip',     emoji: '🍦', description: 'Earn coins AND practice points on Quiz sets for 1 hr.',  price: 1700, currency: 'coins', stackable: true, maxStack: 5 },
       { id: 'megaPhone',      name: 'Mega Phone',     emoji: '📣', description: '2× streak reward bonus for the next 7 days.',            price: 3000, currency: 'coins', stackable: true, maxStack: 2 },
-      { id: 'turboTimer',     name: 'Turbo Timer',    emoji: '⏱️', description: 'GOAT mode bumped to 4 sec/question for 30 min.',         price: 2000, currency: 'coins', stackable: true, maxStack: 3 },
+      { id: 'turboTimer',     name: 'Turbo Timer',    emoji: '⏱️', description: '+2 sec on every GOAT Mode timer for 30 min.',            price: 2000, currency: 'coins', stackable: true, maxStack: 3 },
       { id: 'cloverChain',    name: 'Clover Chain',   emoji: '☘️', description: 'Each consecutive correct gives +1% bonus, up to 30%.',   price: 1900, currency: 'coins', stackable: true, maxStack: 3 },
       { id: 'comboCarnival',  name: 'Combo Carnival', emoji: '🎪', description: 'Perfect-set bonus tripled for the next set.',            price: 2400, currency: 'coins', stackable: true, maxStack: 3 },
     ]

@@ -18,6 +18,8 @@ export class App {
     this.currentScreen = 'path';
     this.gameState = null;
     this.timerInterval = null;
+    this._advanceTimeout = null;
+    this._resetTimeout = null;
     this.questionStartTime = null;
   }
 
@@ -501,7 +503,10 @@ export class App {
     document.getElementById('dailyQuizOverlay').onclick = () => this.hideDailyQuizModal();
 
     optionsEl.querySelectorAll('.daily-quiz-opt').forEach(opt => {
+      let launched = false;
       opt.onclick = () => {
+        if (launched) return;
+        launched = true;
         const diff = opt.dataset.diff;
         this.hideDailyQuizModal();
         setTimeout(() => this.startDailyQuiz(diff), 300);
@@ -617,7 +622,10 @@ export class App {
 
     // Bindings
     document.querySelectorAll('.practice-opt').forEach(opt => {
+      let launched = false;
       opt.onclick = () => {
+        if (launched) return;
+        launched = true;
         const op = opt.dataset.op;
         this.hideLevelModal();
         setTimeout(() => this.showPracticeLessonModal(level, op), 300);
@@ -625,7 +633,10 @@ export class App {
     });
 
     document.querySelectorAll('.quiz-opt').forEach(opt => {
+      let launched = false;
       opt.onclick = () => {
+        if (launched) return;
+        launched = true;
         this.hideLevelModal();
         setTimeout(() => this.startGame(level, opt.dataset.diff), 300);
       };
@@ -721,33 +732,46 @@ export class App {
   }
 
   showPowerupPicker(level, difficulty, options = {}) {
+    this.stopTimer();
+    this.clearPendingTimers();
+    this.gameState = null;
+
     const isDailyQuiz = !!options.isDailyQuiz;
     const diffConfig = getDifficultyConfig(difficulty, level);
     const inv = state.get('inventory') || {};
     // All 14 Shop Powerups + armable boosts
     const armable = [
-      { key: 'safetyPins',      name: 'Safety Pin',        emoji: '🧷', desc: 'Absorbs 1 wrong answer.' },
+      { key: 'safetyPins',      name: 'Safety Pin',        emoji: '🧷', desc: 'Absorbs 1 wrong answer or timeout.' },
       { key: 'timeWarps',       name: 'Time Warp',         emoji: '⏳', desc: '+5s on every timed question.', timedOnly: true },
       { key: 'greatEscapes',    name: 'Great Escape',      emoji: '🪂', desc: 'Keep coins on Great Reset.' },
-      { key: 'shieldWall',      name: 'Shield Wall',       emoji: '🛡️', desc: 'Auto-absorbs first wrong answer.' },
-      { key: 'luckyClover',     name: 'Lucky Clover',      emoji: '🍀', desc: '+15% Lucky 13 chance this set.' },
+      { key: 'shieldWall',      name: 'Shield Wall',       emoji: '🛡️', desc: 'Absorbs up to 2 wrong answers or timeouts.' },
+      { key: 'luckyClover',     name: 'Lucky Clover',      emoji: '🍀', desc: '+15% wider Lucky 13 window this set.' },
       { key: 'goldRush',        name: 'Gold Rush',         emoji: '💰', desc: 'Triples one correct answer reward.' },
       { key: 'rocketFuel',      name: 'Rocket Fuel',       emoji: '🚀', desc: '+200% coins for this entire set.' },
       { key: 'cloverChain',     name: 'Clover Chain',      emoji: '☘️', desc: 'Streak bonus stacks per correct.' },
       { key: 'crystalBall',     name: 'Crystal Ball',      emoji: '🔮', desc: 'Reveals first digit of Q1.' },
-      { key: 'fiftyFifty',      name: '50/50',             emoji: '🎯', desc: 'Eliminates distraction digits.' },
+      { key: 'fiftyFifty',      name: '50/50',             emoji: '🎯', desc: 'Shows two candidate answers.' },
       { key: 'mirrorMirror',    name: 'Mirror Mirror',     emoji: '🪞', desc: 'Swaps questions to easier sibling forms.' },
-      { key: 'autoSolve',       name: 'Auto-Solve',        emoji: '🤖', desc: 'Auto-solves the first question.' },
+      { key: 'autoSolve',       name: 'Auto-Solve',        emoji: '🤖', desc: 'Auto-solve one question.' },
       { key: 'hintMaster',      name: 'Hint Master',       emoji: '💡', desc: 'Shows Arthur Benjamin mental math hints.' },
       { key: 'phoneAFriend',    name: 'Phone a Friend',    emoji: '📞', desc: 'Skips 1 problem without penalty.' },
-      { key: 'rewindTime',      name: 'Rewind Time',       emoji: '⏪', desc: 'Gives a second chance on timeout/mistake.' },
+      { key: 'rewindTime',      name: 'Rewind Time',       emoji: '⏪', desc: 'Re-attempt a wrong or timed-out question.' },
       { key: 'doubleOrNothing', name: 'Double or Nothing', emoji: '🎲', desc: '2× set coin payout if 100% correct.' },
-      { key: 'morningSun',     name: 'Morning Sun',       emoji: '🌅', desc: '2× set coins (first set of the day).', morningSunOnly: true },
+      { key: 'morningSun',      name: 'Morning Sun',       emoji: '🌅', desc: '2× set coins (first set of the day).', morningSunOnly: true },
       { key: 'comboCarnival',   name: 'Combo Carnival',    emoji: '🎪', desc: '3× perfect set bonus for this set.' },
-      { key: 'doubleDip',       name: 'Double Dip',        emoji: '🍦', desc: 'Earn coins AND practice points on this quiz.' },
+      { key: 'doubleDip',       name: 'Double Dip',        emoji: '🍦', desc: 'Earn coins AND practice points (1 hr).' },
       { key: 'coffeeBoosts',    name: 'Coffee Boost',      emoji: '☕', desc: '+50% coins for 30 minutes.' },
       { key: 'weekendWarrior',  name: 'Weekend Warrior',   emoji: '🎉', desc: '2× coins for 1 hour.' },
-    ].filter(p => (inv[p.key] || 0) > 0 && (!p.timedOnly || diffConfig.timer) && (!p.morningSunOnly || state.canUseMorningSun()));
+      { key: 'energyDrink',     name: 'Energy Drink',      emoji: '⚡', desc: '+3s on Vibe Check timers (30 min).', vibeOnly: true },
+      { key: 'turboTimer',      name: 'Turbo Timer',       emoji: '⏱️', desc: '+2s on GOAT Mode timers (30 min).', goatOnly: true },
+      { key: 'plectrumPower',   name: 'Plectrum Power',    emoji: '🎼', desc: '2× plectrum drops in GOAT mode (1 hr).', goatOnly: true },
+    ].filter(p =>
+      (inv[p.key] || 0) > 0 &&
+      (!p.timedOnly || diffConfig.timer) &&
+      (!p.vibeOnly || difficulty === 'vibe') &&
+      (!p.goatOnly || difficulty === 'goat') &&
+      (!p.morningSunOnly || state.canUseMorningSun())
+    );
 
     const screen = document.getElementById('screen-game');
     const itemsHTML = armable.length === 0
@@ -786,41 +810,88 @@ export class App {
       this._pendingGame = null;
       this.exitGame();
     };
+    let started = false;
     document.getElementById('ppStartBtn').onclick = () => {
+      if (started) return;
+      started = true;
+      const startBtn = document.getElementById('ppStartBtn');
+      if (startBtn) startBtn.disabled = true;
+
       const selected = {};
       screen.querySelectorAll('input[type="checkbox"]:checked').forEach(cb => {
         const k = cb.dataset.key;
-        selected[k] = true;
-        state.useItem(k); // consume now
-        if (k === 'coffeeBoosts') state.activateCoffeeBoost();
-        if (k === 'weekendWarrior') state.activateWeekendWarrior();
-        if (k === 'doubleDip') state.activateDoubleDip();
+        if (state.useItem(k)) { // consume only if still available
+          selected[k] = true;
+          if (k === 'coffeeBoosts') state.activateCoffeeBoost();
+          if (k === 'weekendWarrior') state.activateWeekendWarrior();
+          if (k === 'doubleDip') state.activateDoubleDip();
+          if (k === 'energyDrink') state.activateEnergyDrink();
+          if (k === 'turboTimer') state.activateTurboTimer();
+          if (k === 'plectrumPower') state.activatePlectrumPower();
+        }
       });
       this._actuallyStartGame(level, difficulty, selected, options);
     };
   }
 
   _actuallyStartGame(level, difficulty, armed = {}, options = {}) {
+    this.stopTimer();
+    this.clearPendingTimers();
+
     const isDailyQuiz = !!options.isDailyQuiz;
     let questions = generateQuestionSet(level);
     const diffConfig = getDifficultyConfig(difficulty, level);
+    const levelCfg = getLevelConfig(level);
 
-    // Mirror Mirror effect: simplifies questions in the set
+    // Mirror Mirror effect: simplifies questions across all ops and levels
     if (armed.mirrorMirror) {
+      const fmt = (n) => (n < 0 ? `(${n})` : String(n));
       questions = questions.map(q => {
-        if (q.operator === '+' && q.b > 20) {
-          const simplifiedB = Math.round(q.b / 10) * 10;
-          const newAns = Math.round((q.a + simplifiedB) * 100) / 100;
-          return { ...q, b: simplifiedB, answer: newAns, display: `${q.a} + ${simplifiedB}` };
+        if (q.operator === '+') {
+          if (Math.abs(q.b) >= 10) {
+            const simplifiedB = Math.round(q.b / 10) * 10 || (q.b > 0 ? 10 : -10);
+            const newAns = Math.round((q.a + simplifiedB) * 100) / 100;
+            return { ...q, b: simplifiedB, answer: newAns, display: `${fmt(q.a)} + ${fmt(simplifiedB)}` };
+          }
+          if (q.b > 5) {
+            const simplifiedB = 5;
+            const newAns = Math.round((q.a + simplifiedB) * 100) / 100;
+            return { ...q, b: simplifiedB, answer: newAns, display: `${fmt(q.a)} + ${fmt(simplifiedB)}` };
+          }
         }
-        if (q.operator === '×' && q.b > 9 && q.b % 5 !== 0) {
-          const simplifiedB = 5;
+        if (q.operator === '-') {
+          if (Math.abs(q.b) >= 10) {
+            const simplifiedB = Math.round(q.b / 10) * 10;
+            if (levelCfg.allowNegatives || q.a >= simplifiedB) {
+              const newAns = Math.round((q.a - simplifiedB) * 100) / 100;
+              return { ...q, b: simplifiedB, answer: newAns, display: `${fmt(q.a)} - ${fmt(simplifiedB)}` };
+            }
+          } else if (q.b > 5 && (levelCfg.allowNegatives || q.a >= 5)) {
+            const simplifiedB = 5;
+            const newAns = Math.round((q.a - simplifiedB) * 100) / 100;
+            return { ...q, b: simplifiedB, answer: newAns, display: `${fmt(q.a)} - ${fmt(simplifiedB)}` };
+          }
+        }
+        if (q.operator === '×' && q.b > 5 && q.b % 5 !== 0) {
+          const simplifiedB = q.b > 9 ? 10 : 5;
           const newAns = Math.round((q.a * simplifiedB) * 100) / 100;
-          return { ...q, b: simplifiedB, answer: newAns, display: `${q.a} × ${simplifiedB}` };
+          return { ...q, b: simplifiedB, answer: newAns, display: `${fmt(q.a)} × ${fmt(simplifiedB)}` };
+        }
+        if (q.operator === '÷' && q.b > 4 && q.b !== 5 && q.b !== 10) {
+          const simplifiedB = 2;
+          const cleanAns = Math.round(q.answer);
+          if (Number.isFinite(cleanAns) && cleanAns !== 0) {
+            const newA = cleanAns * simplifiedB;
+            return { ...q, a: newA, b: simplifiedB, answer: cleanAns, display: `${fmt(newA)} ÷ ${fmt(simplifiedB)}` };
+          }
         }
         return q;
       });
     }
+
+    const safetyPinHits = armed.safetyPins ? 1 : 0;
+    const shieldWallHits = armed.shieldWall ? 2 : 0;
+    const rewindTimeHits = armed.rewindTime ? 1 : 0;
 
     this.gameState = {
       isDailyQuiz,
@@ -837,10 +908,13 @@ export class App {
       timerValue: diffConfig.timer,
       isTimerFrozen: false,
 
-      // Armed powerup flags
+      // Armed powerup flags (tracked separately so stacked defenses never desync)
       armed: armed,
-      safetyHitsRemaining: (armed.safetyPins ? 1 : 0) + (armed.shieldWall ? 1 : 0) + (armed.rewindTime ? 1 : 0),
-      safetyArmed: !!(armed.safetyPins || armed.shieldWall || armed.rewindTime),
+      safetyPinHits,
+      shieldWallHits,
+      rewindTimeHits,
+      safetyHitsRemaining: safetyPinHits + shieldWallHits + rewindTimeHits,
+      safetyArmed: (safetyPinHits + shieldWallHits + rewindTimeHits) > 0,
       greatEscapeActive: !!armed.greatEscapes,
       luckyCloverActive: !!armed.luckyClover,
       goldRushAvailable: !!armed.goldRush,
@@ -850,6 +924,8 @@ export class App {
       timeWarpActive: !!armed.timeWarps,
       crystalBallActive: !!armed.crystalBall,
       fiftyFiftyActive: !!armed.fiftyFifty,
+      fiftyFiftyCandidates: null,
+      fiftyFiftyQ: -1,
       mirrorMirrorActive: !!armed.mirrorMirror,
       autoSolveActive: !!armed.autoSolve,
       hintMasterActive: !!armed.hintMaster,
@@ -858,8 +934,13 @@ export class App {
       morningSunActive: !!armed.morningSun,
       comboCarnivalActive: !!armed.comboCarnival,
       doubleDipActive: !!armed.doubleDip,
+      energyDrinkActive: !!(armed.energyDrink || state.isEnergyDrinkActive()),
+      turboTimerActive: !!(armed.turboTimer || state.isTurboTimerActive()),
+      plectrumPowerActive: !!(armed.plectrumPower || state.isPlectrumPowerActive()),
       isShowingExplanation: false,
       isSubmitting: false,
+      isResetting: false,
+      isCompleting: false,
     };
 
     this.renderGameScreen();
@@ -881,11 +962,16 @@ export class App {
     const q = gs.questions[gs.currentQuestion];
     const diffConfig = gs.diffConfig;
 
-    // Show ARMED powerup chips for all 16 items
+    // Show ARMED powerup chips for all active powerups & boosts
     let armedChips = [];
-    if (gs.safetyHitsRemaining > 0) armedChips.push(`🧷${gs.safetyHitsRemaining > 1 ? `×${gs.safetyHitsRemaining}` : ''}`);
+    if (gs.rewindTimeHits > 0) armedChips.push(`⏪${gs.rewindTimeHits > 1 ? `×${gs.rewindTimeHits}` : ''}`);
+    if (gs.safetyPinHits > 0) armedChips.push(`🧷${gs.safetyPinHits > 1 ? `×${gs.safetyPinHits}` : ''}`);
+    if (gs.shieldWallHits > 0) armedChips.push(`🛡️${gs.shieldWallHits > 1 ? `×${gs.shieldWallHits}` : ''}`);
     if (gs.greatEscapeActive) armedChips.push('🪂');
     if (gs.timeWarpActive) armedChips.push('⏳');
+    if (gs.difficulty === 'vibe' && (gs.energyDrinkActive || state.isEnergyDrinkActive())) armedChips.push('⚡');
+    if (gs.difficulty === 'goat' && (gs.turboTimerActive || state.isTurboTimerActive())) armedChips.push('⏱️');
+    if (gs.difficulty === 'goat' && (gs.plectrumPowerActive || state.isPlectrumPowerActive())) armedChips.push('🎼');
     if (gs.rocketFuelActive) armedChips.push('🚀');
     if (gs.luckyCloverActive) armedChips.push('🍀');
     if (gs.goldRushAvailable) armedChips.push('💰');
@@ -896,6 +982,10 @@ export class App {
     if (gs.autoSolveActive && !gs.autoSolveUsed) armedChips.push('🤖');
     if (gs.phoneAFriendAvailable && !gs.phoneFriendUsed) armedChips.push('📞');
     if (gs.doubleOrNothingActive) armedChips.push('🎲');
+    if (gs.morningSunActive) armedChips.push('🌅');
+    if (gs.comboCarnivalActive) armedChips.push('🎪');
+    if (gs.doubleDipActive || state.isDoubleDipActive()) armedChips.push('🍦');
+    if (gs.isPractice && state.isXpExtravaganzaActive()) armedChips.push('📈');
     if (gs.mirrorMirrorActive) armedChips.push('🪞');
 
     const armedHTML = armedChips.length
@@ -926,8 +1016,11 @@ export class App {
     let fiftyFiftyChip = '';
     if (gs.fiftyFiftyActive) {
       if (!gs.fiftyFiftyCandidates || gs.fiftyFiftyQ !== gs.currentQuestion) {
-        const delta = (Math.random() < 0.5 ? 1 : -1) * (Math.floor(Math.random() * 5) + 1);
-        const distractor = q.answer + delta;
+        const step = Math.floor(Math.random() * 5) + 1;
+        let sign = Math.random() < 0.5 ? 1 : -1;
+        if (q.answer >= 0 && q.answer - step < 0) sign = 1;
+        let distractor = Math.round((q.answer + sign * step) * 100) / 100;
+        if (distractor === q.answer) distractor = Math.round((q.answer + 1) * 100) / 100;
         gs.fiftyFiftyCandidates = Math.random() < 0.5 ? [q.answer, distractor] : [distractor, q.answer];
         gs.fiftyFiftyQ = gs.currentQuestion;
       }
@@ -1038,7 +1131,7 @@ export class App {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         const gs = this.gameState;
-        if (!gs || gs.isShowingExplanation) return;
+        if (!gs || gs.isResetting || gs.isSubmitting || gs.isShowingExplanation) return;
         gs.userAnswer = String(btn.dataset.val);
         const answerText = document.getElementById('answerText');
         if (answerText) answerText.textContent = gs.userAnswer;
@@ -1057,7 +1150,7 @@ export class App {
     if (autoSolveBtn) {
       autoSolveBtn.addEventListener('click', () => {
         const gs = this.gameState;
-        if (!gs || gs.isShowingExplanation) return;
+        if (!gs || gs.isResetting || gs.isSubmitting || gs.isShowingExplanation || gs.autoSolveUsed) return;
         const q = gs.questions[gs.currentQuestion];
         gs.userAnswer = String(q.answer);
         gs.autoSolveUsed = true;
@@ -1072,10 +1165,13 @@ export class App {
     if (phoneFriendBtn) {
       phoneFriendBtn.addEventListener('click', () => {
         const gs = this.gameState;
-        if (!gs || gs.isShowingExplanation) return;
+        if (!gs || gs.isResetting || gs.isSubmitting || gs.isShowingExplanation || gs.phoneFriendUsed) return;
         gs.phoneFriendUsed = true;
-        this.showToast('📞 Friend called: question skipped!', 'success');
         this.stopTimer();
+        this.clearPendingTimers();
+        this.showToast('📞 Friend called: question skipped!', 'success');
+        gs.fiftyFiftyCandidates = null;
+        gs.fiftyFiftyQ = -1;
         gs.currentQuestion++;
         gs.userAnswer = '';
         if (gs.currentQuestion >= 10) {
@@ -1092,6 +1188,8 @@ export class App {
     const togglePracticeMentalMath = document.getElementById('togglePracticeMentalMath');
     if (togglePracticeMentalMath) {
       togglePracticeMentalMath.addEventListener('click', () => {
+        const gs = this.gameState;
+        if (!gs || gs.isResetting || gs.isSubmitting || gs.isShowingExplanation) return;
         const current = this.sessionMentalMath !== undefined 
           ? this.sessionMentalMath 
           : state.get('showMentalMath');
@@ -1103,10 +1201,16 @@ export class App {
 
   handleKeyPress(key) {
     const gs = this.gameState;
-    if (!gs) return;
+    if (!gs || gs.isResetting || gs.isSubmitting || gs.isShowingExplanation) return;
 
-    if (state.get('soundEffects')) SFX.keyPress();
+    if (state.get('soundEffects')) {
+      const enterSound = state.get('enterSound');
+      if (enterSound === 'lofi') SFX.lofiKey();
+      else if (enterSound === '8bit') SFX.chiptuneKey();
+      else SFX.keyPress();
+    }
     if (state.get('haptics')) Haptics.light();
+    if (state.get('lightningTrail')) this.spawnEffectSparkles('lightning', 2);
 
     if (key === 'backspace') {
       gs.userAnswer = gs.userAnswer.slice(0, -1);
@@ -1131,174 +1235,226 @@ export class App {
     if (answerText) answerText.textContent = gs.userAnswer;
   }
 
+  _consumeDefense(gs, reason = 'wrong') {
+    if (!gs) return null;
+    if (gs.rewindTimeHits > 0) {
+      gs.rewindTimeHits--;
+      gs.safetyHitsRemaining = gs.safetyPinHits + gs.shieldWallHits + gs.rewindTimeHits;
+      gs.safetyArmed = gs.safetyHitsRemaining > 0;
+      return { type: 'rewind', message: '⏪ Rewind Time! Re-attempt this question!' };
+    }
+    if (gs.safetyPinHits > 0) {
+      gs.safetyPinHits--;
+      gs.safetyHitsRemaining = gs.safetyPinHits + gs.shieldWallHits + gs.rewindTimeHits;
+      gs.safetyArmed = gs.safetyHitsRemaining > 0;
+      return {
+        type: 'safetyPin',
+        message: reason === 'timeout' ? '🧷 Safety Pin saved you from timeout!' : '🧷 Safety Pin absorbed the miss!'
+      };
+    }
+    if (gs.shieldWallHits > 0) {
+      gs.shieldWallHits--;
+      gs.safetyHitsRemaining = gs.safetyPinHits + gs.shieldWallHits + gs.rewindTimeHits;
+      gs.safetyArmed = gs.safetyHitsRemaining > 0;
+      return {
+        type: 'shieldWall',
+        message: gs.shieldWallHits > 0
+          ? `🛡️ Shield Wall absorbed hit! (${gs.shieldWallHits} charge left)`
+          : '🛡️ Shield Wall absorbed the final hit!'
+      };
+    }
+    gs.safetyHitsRemaining = 0;
+    gs.safetyArmed = false;
+    return null;
+  }
+
   submitAnswer() {
     const gs = this.gameState;
-    if (!gs || gs.isSubmitting || gs.isShowingExplanation || gs.userAnswer === '' || gs.userAnswer === '-') return;
+    if (!gs || gs.isResetting || gs.isSubmitting || gs.isShowingExplanation || gs.userAnswer === '' || gs.userAnswer === '-') return;
     gs.isSubmitting = true;
+    // Immediately stop timer & any queued advance to prevent timeout/submit races
+    this.stopTimer();
+    this.clearPendingTimers();
 
-    const q = gs.questions[gs.currentQuestion];
-    const answerTime = Date.now() - this.questionStartTime;
-    gs.questionTimes.push(answerTime);
-    const isCorrect = checkAnswer(q, gs.userAnswer);
-    
-    // Lucky 13 check (quizzes only; answered in ~1.3s; clover widens the window)
-    const timeSec = answerTime / 1000;
-    const lucky13Window = gs.luckyCloverActive ? 0.30 : 0.15;
-    const isLucky13 = !gs.isPractice && isCorrect && Math.abs(timeSec - 1.3) < lucky13Window;
+    try {
+      const q = gs.questions[gs.currentQuestion];
+      const answerTime = Date.now() - (this.questionStartTime || Date.now());
+      gs.questionTimes.push(answerTime);
+      const isCorrect = checkAnswer(q, gs.userAnswer);
+      
+      // Lucky 13 check (quizzes only; answered in ~1.3s; clover widens the window)
+      const timeSec = answerTime / 1000;
+      const lucky13Window = gs.luckyCloverActive ? 0.30 : 0.15;
+      const isLucky13 = !gs.isPractice && isCorrect && Math.abs(timeSec - 1.3) < lucky13Window;
 
-    const answerDisplay = document.getElementById('answerDisplay');
+      const answerDisplay = document.getElementById('answerDisplay');
 
-    if (isCorrect) {
-      answerDisplay.classList.add('correct');
-      if (state.get('soundEffects')) {
-        // Check custom enter sound
-        const enterSound = state.get('enterSound');
-        if (enterSound === 'guitar') SFX.guitarStrum();
-        else if (enterSound === 'cash') SFX.cashRegister();
-        else SFX.correct();
-      }
-      if (state.get('haptics')) Haptics.success();
-
-      // Calculate coins for this question
-      let qCoins = 0;
-      if (gs.isPractice) {
-        // Practice mode: pure unboosted coins. No boosts, bonuses, or special powers apply.
-        qCoins = Math.max(1, (Number(gs.level) || 1) * 2);
-      } else {
-        const lvl = Number(gs.level) || 1;
-        const diffMult = (gs.diffConfig && gs.diffConfig.multiplier) || 1;
-        const baseQ = lvl * 10 * diffMult;
-
-        // Calculate additive boost multiplier
-        let boostPct = 0;
-
-        // Timed Coffee Boost (+50%)
-        if (state.isCoffeeBoostActive()) boostPct += 0.50;
-
-        // Lifetime Coffee Permanent (+25%)
-        if (state.get('lifetimeCoffee')) boostPct += 0.25;
-
-        // Weekend Warrior (+100%)
-        if (state.isWeekendWarriorActive && state.isWeekendWarriorActive()) boostPct += 1.00;
-
-        // Pre-armed Rocket Fuel (+200%)
-        if (gs.rocketFuelActive) boostPct += 2.00;
-
-        // Clover Chain: +1% per consecutive correct, up to +30%
-        if (gs.cloverChainActive) {
-          gs.consecutiveCorrect = (gs.consecutiveCorrect || 0) + 1;
-          const chainPct = Math.min(gs.consecutiveCorrect * 0.01, 0.30);
-          boostPct += chainPct;
+      if (isCorrect) {
+        if (answerDisplay) answerDisplay.classList.add('correct');
+        if (state.get('soundEffects')) {
+          // Check custom enter sound
+          const enterSound = state.get('enterSound');
+          if (enterSound === 'guitar') SFX.guitarStrum();
+          else if (enterSound === 'cash') SFX.cashRegister();
+          else if (enterSound === 'lofi') SFX.lofiCorrect();
+          else if (enterSound === '8bit') SFX.chiptuneCorrect();
+          else SFX.correct();
         }
+        if (state.get('haptics')) Haptics.success();
+        if (state.get('unicornDust')) this.spawnEffectSparkles('unicorn', 10);
+        if (state.get('cosmicTrail')) this.spawnEffectSparkles('cosmic', 10);
 
-        // Gold Rush: one-shot +200% (3x) on this specific answer
-        if (gs.goldRushAvailable) {
-          boostPct += 2.00;
-          gs.goldRushAvailable = false; // one-shot
-          this.showToast('💰 Gold Rush! 3× coin boost', 'gold');
-        }
-
-        // 21-Day Habit Power (+50% bonus on quiz answers)
-        if (state.hasHabitPower()) {
-          boostPct += 0.50;
-        }
-
-        // Lucky 13 (+1200% / 13× effective multiplier on fast answer around ~1.3s)
-        if (isLucky13) {
-          boostPct += 12.00;
-          this.triggerLucky13();
-          state.set('lucky13Count', (state.get('lucky13Count') || 0) + 1);
-        }
-
-        // Cap total question multiplier at 15.0x to prevent runaway while letting Lucky 13 hit 13x
-        const multiplier = Math.min(1 + boostPct, 15.0);
-        qCoins = Math.round(baseQ * multiplier);
-      }
-
-      gs.setCoins += qCoins;
-      gs.correctCount++;
-
-      const setCoinsEl = document.getElementById('setCoins');
-      if (setCoinsEl) setCoinsEl.textContent = gs.setCoins;
-
-      // Practice mode mental math explanation check
-      const showMental = gs.isPractice && (this.sessionMentalMath !== undefined ? this.sessionMentalMath : state.get('showMentalMath'));
-      if (showMental) {
-        this.stopTimer();
-        this.renderMentalMathExplanation(q, true, () => {
-          gs.isSubmitting = false;
-          gs.currentQuestion++;
-          gs.userAnswer = '';
-          if (gs.currentQuestion >= 10) {
-            this.completeSet();
-          } else {
-            this.renderGameScreen();
-            this.questionStartTime = Date.now();
-          }
-        });
-        return;
-      }
-
-      // Move to next question automatically in normal quiz mode
-      setTimeout(() => {
-        gs.isSubmitting = false;
-        this.stopTimer();
-        gs.currentQuestion++;
-        gs.userAnswer = '';
-
-        if (gs.currentQuestion >= 10) {
-          this.completeSet();
+        // Calculate coins for this question
+        let qCoins = 0;
+        if (gs.isPractice) {
+          // Practice mode: pure unboosted coins. No boosts, bonuses, or special powers apply.
+          qCoins = Math.max(1, (Number(gs.level) || 1) * 2);
         } else {
-          this.renderGameScreen();
-          if (gs.diffConfig.timer) this.startTimer();
-          this.questionStartTime = Date.now();
-        }
-      }, 400);
-    } else {
-      // WRONG ANSWER
-      answerDisplay.classList.add('wrong');
-      gs.consecutiveCorrect = 0;
+          const lvl = Number(gs.level) || 1;
+          const diffMult = (gs.diffConfig && gs.diffConfig.multiplier) || 1;
+          const baseQ = lvl * 10 * diffMult;
 
-      // In practice mode, show mental math explanation even on wrong answer to teach the user!
-      const showMental = gs.isPractice && (this.sessionMentalMath !== undefined ? this.sessionMentalMath : state.get('showMentalMath'));
-      if (showMental) {
-        if (state.get('soundEffects')) SFX.wrong();
-        if (state.get('haptics')) Haptics.medium();
-        this.stopTimer();
-        this.renderMentalMathExplanation(q, false, () => {
+          // Calculate additive boost multiplier
+          let boostPct = 0;
+
+          // Timed Coffee Boost (+50%)
+          if (state.isCoffeeBoostActive()) boostPct += 0.50;
+
+          // Lifetime Coffee Permanent (+25%)
+          if (state.get('lifetimeCoffee')) boostPct += 0.25;
+
+          // Weekend Warrior (+100%)
+          if (state.isWeekendWarriorActive && state.isWeekendWarriorActive()) boostPct += 1.00;
+
+          // Pre-armed Rocket Fuel (+200%)
+          if (gs.rocketFuelActive) boostPct += 2.00;
+
+          // Clover Chain: +1% per consecutive correct, up to +30%
+          if (gs.cloverChainActive) {
+            gs.consecutiveCorrect = (gs.consecutiveCorrect || 0) + 1;
+            const chainPct = Math.min(gs.consecutiveCorrect * 0.01, 0.30);
+            boostPct += chainPct;
+          }
+
+          // Gold Rush: one-shot +200% (3x) on this specific answer
+          if (gs.goldRushAvailable) {
+            boostPct += 2.00;
+            gs.goldRushAvailable = false; // one-shot
+            this.showToast('💰 Gold Rush! 3× coin boost', 'gold');
+          }
+
+          // 21-Day Habit Power (+50% bonus on quiz answers)
+          if (state.hasHabitPower()) {
+            boostPct += 0.50;
+          }
+
+          // Lucky 13 (+1200% / 13× effective multiplier on fast answer around ~1.3s)
+          if (isLucky13) {
+            boostPct += 12.00;
+            this.triggerLucky13();
+            state.set('lucky13Count', (state.get('lucky13Count') || 0) + 1);
+          }
+
+          // Cap total question multiplier at 15.0x to prevent runaway while letting Lucky 13 hit 13x
+          const multiplier = Math.min(1 + boostPct, 15.0);
+          qCoins = Math.round(baseQ * multiplier);
+        }
+
+        gs.setCoins += qCoins;
+        gs.correctCount++;
+
+        const setCoinsEl = document.getElementById('setCoins');
+        if (setCoinsEl) setCoinsEl.textContent = gs.setCoins;
+
+        // Practice mode mental math explanation check
+        const showMental = gs.isPractice && (this.sessionMentalMath !== undefined ? this.sessionMentalMath : state.get('showMentalMath'));
+        if (showMental) {
+          this.renderMentalMathExplanation(q, true, () => {
+            if (this.gameState !== gs || this.currentScreen !== 'game' || gs.isResetting) return;
+            gs.isSubmitting = false;
+            gs.currentQuestion++;
+            gs.userAnswer = '';
+            if (gs.currentQuestion >= 10) {
+              this.completeSet();
+            } else {
+              this.renderGameScreen();
+              this.questionStartTime = Date.now();
+            }
+          });
+          return;
+        }
+
+        // Move to next question automatically in normal quiz mode
+        this._advanceTimeout = setTimeout(() => {
+          this._advanceTimeout = null;
+          if (this.gameState !== gs || this.currentScreen !== 'game' || gs.isResetting) return;
           gs.isSubmitting = false;
           gs.currentQuestion++;
           gs.userAnswer = '';
+          gs.fiftyFiftyCandidates = null;
+          gs.fiftyFiftyQ = -1;
+
           if (gs.currentQuestion >= 10) {
             this.completeSet();
           } else {
             this.renderGameScreen();
+            if (gs.diffConfig.timer) this.startTimer();
             this.questionStartTime = Date.now();
           }
-        });
-        return;
-      }
+        }, 400);
+      } else {
+        // WRONG ANSWER
+        if (answerDisplay) answerDisplay.classList.add('wrong');
+        gs.consecutiveCorrect = 0;
 
-      // Multi-defense check: safety pins, shield wall, rewind time
-      if (gs.safetyHitsRemaining > 0) {
-        gs.safetyHitsRemaining--;
-        gs.safetyArmed = gs.safetyHitsRemaining > 0;
-        if (state.get('soundEffects')) SFX.wrong();
-        if (state.get('haptics')) Haptics.medium();
-        this.showToast(gs.safetyHitsRemaining > 0 ? `🛡️ Defense absorbed hit! (${gs.safetyHitsRemaining} shield left)` : '🧷 Safety protection used!', 'success');
-        
-        setTimeout(() => {
-          gs.isSubmitting = false;
-          gs.userAnswer = '';
-          this.renderGameScreen();
-          if (gs.diffConfig.timer) this.startTimer();
-          this.questionStartTime = Date.now();
-        }, 600);
-        return;
-      }
+        // In practice mode, show mental math explanation even on wrong answer to teach the user!
+        const showMental = gs.isPractice && (this.sessionMentalMath !== undefined ? this.sessionMentalMath : state.get('showMentalMath'));
+        if (showMental) {
+          if (state.get('soundEffects')) SFX.wrong();
+          if (state.get('haptics')) Haptics.medium();
+          this.renderMentalMathExplanation(q, false, () => {
+            if (this.gameState !== gs || this.currentScreen !== 'game' || gs.isResetting) return;
+            gs.isSubmitting = false;
+            gs.currentQuestion++;
+            gs.userAnswer = '';
+            if (gs.currentQuestion >= 10) {
+              this.completeSet();
+            } else {
+              this.renderGameScreen();
+              this.questionStartTime = Date.now();
+            }
+          });
+          return;
+        }
 
-      // THE GREAT RESET
-      this.triggerGreatReset();
+        // Multi-defense check: rewind time -> safety pins -> shield wall
+        const defense = this._consumeDefense(gs, 'wrong');
+        if (defense) {
+          if (state.get('soundEffects')) SFX.wrong();
+          if (state.get('haptics')) Haptics.medium();
+          this.showToast(defense.message, 'success');
+          
+          this._advanceTimeout = setTimeout(() => {
+            this._advanceTimeout = null;
+            if (this.gameState !== gs || this.currentScreen !== 'game' || gs.isResetting) return;
+            gs.isSubmitting = false;
+            gs.userAnswer = '';
+            this.renderGameScreen();
+            if (gs.diffConfig.timer) this.startTimer();
+            this.questionStartTime = Date.now();
+          }, 600);
+          return;
+        }
+
+        // THE GREAT RESET
+        this.triggerGreatReset();
+      }
+    } catch (err) {
+      console.error('Error submitting answer:', err);
+      if (this.gameState === gs && !gs.isResetting) {
+        gs.isSubmitting = false;
+        if (gs.diffConfig && gs.diffConfig.timer) this.startTimer();
+      }
     }
   }
 
@@ -1337,7 +1493,11 @@ export class App {
 
     const btnNext = document.getElementById('nextPracticeQBtn');
     if (btnNext) {
+      let advanced = false;
       btnNext.addEventListener('click', () => {
+        if (advanced) return;
+        advanced = true;
+        btnNext.disabled = true;
         if (gs) gs.isShowingExplanation = false;
         if (onNext) onNext();
       });
@@ -1346,17 +1506,18 @@ export class App {
 
   triggerGreatReset() {
     const gs = this.gameState;
+    if (!gs || gs.isResetting) return;
+    gs.isResetting = true;
     this.stopTimer();
+    this.clearPendingTimers();
     
     if (state.get('soundEffects')) SFX.reset();
     if (state.get('haptics')) Haptics.reset();
 
     const overlay = document.getElementById('greatResetOverlay');
-    overlay.classList.add('active');
+    if (overlay) overlay.classList.add('active');
 
     // Keep coins if Great Escape is active
-    const keptCoins = gs.greatEscapeActive ? gs.setCoins : 0;
-    
     if (gs.greatEscapeActive && gs.setCoins > 0) {
       state.addCoins(gs.setCoins);
       this.showToast(`🪂 Great Escape! Kept ${gs.setCoins} coins`, 'gold');
@@ -1369,10 +1530,10 @@ export class App {
       totalQuestions: state.get('totalQuestions') + gs.currentQuestion + 1,
     });
 
-    setTimeout(() => {
-      overlay.classList.remove('active');
-      // Reset set - go back to path
-      this.exitGame();
+    this._resetTimeout = setTimeout(() => {
+      this._resetTimeout = null;
+      if (overlay) overlay.classList.remove('active');
+      if (this.gameState === gs) this.exitGame();
     }, 2000);
   }
 
@@ -1380,7 +1541,7 @@ export class App {
     if (state.get('soundEffects')) SFX.lucky13();
     
     const overlay = document.getElementById('lucky13Overlay');
-    overlay.classList.add('active');
+    if (overlay) overlay.classList.add('active');
     
     // Spawn sparkle particles
     this.spawnSparkles(15);
@@ -1388,7 +1549,7 @@ export class App {
     this.showToast('⚡ LUCKY 13! 13× Coin Multiplier!', 'gold');
     
     setTimeout(() => {
-      overlay.classList.remove('active');
+      if (overlay) overlay.classList.remove('active');
     }, 1500);
   }
 
@@ -1405,16 +1566,45 @@ export class App {
     }
   }
 
+  spawnEffectSparkles(type, count = 8) {
+    const palettes = {
+      unicorn: ['#f9a8d4', '#c4b5fd', '#93c5fd', '#a7f3d0', '#fde68a'],
+      cosmic: ['#38bdf8', '#818cf8', '#e879f9', '#f8fafc'],
+      lightning: ['#fde047', '#facc15', '#38bdf8', '#ffffff'],
+    };
+    const colors = palettes[type] || palettes.unicorn;
+    for (let i = 0; i < count; i++) {
+      const sparkle = document.createElement('div');
+      sparkle.className = `sparkle sparkle-${type}`;
+      sparkle.style.left = `${25 + Math.random() * 50}%`;
+      sparkle.style.top = type === 'lightning' ? `${55 + Math.random() * 35}%` : `${25 + Math.random() * 45}%`;
+      sparkle.style.animationDelay = `${Math.random() * 0.25}s`;
+      sparkle.style.background = colors[Math.floor(Math.random() * colors.length)];
+      document.body.appendChild(sparkle);
+      setTimeout(() => sparkle.remove(), 900);
+    }
+  }
+
   completeSet() {
     const gs = this.gameState;
+    if (!gs || gs.isCompleting || gs.isResetting) return;
+    gs.isCompleting = true;
     this.stopTimer();
+    this.clearPendingTimers();
 
-    if (state.get('soundEffects')) SFX.levelComplete();
+    if (state.get('soundEffects')) {
+      if (state.get('soundPackEpic')) SFX.epicLevelComplete();
+      else SFX.levelComplete();
+    }
     if (state.get('haptics')) Haptics.success();
 
     if (gs.isPractice) {
-      // Award practice points
-      const pointsEarned = gs.correctCount * PRACTICE_POINTS_PER_CORRECT;
+      // Award practice points (+50% when XP Extravaganza is active)
+      let pointsEarned = gs.correctCount * PRACTICE_POINTS_PER_CORRECT;
+      if (state.isXpExtravaganzaActive() && pointsEarned > 0) {
+        pointsEarned = Math.ceil(pointsEarned * 1.5);
+        this.showToast('📈 XP Extravaganza! +50% Practice Points!', 'gold');
+      }
       state.addPracticePoints(gs.level, gs.practiceOp, pointsEarned);
       
       // Award practice coins directly from gs.setCoins
@@ -1461,15 +1651,21 @@ export class App {
 
     // Double Dip powerup: earn practice points on normal quiz
     if (gs.doubleDipActive || state.isDoubleDipActive()) {
-      const practiceBonus = gs.correctCount * 3;
+      let practiceBonus = gs.correctCount * 3;
+      if (state.isXpExtravaganzaActive() && practiceBonus > 0) {
+        practiceBonus = Math.ceil(practiceBonus * 1.5);
+      }
       const ops = getAvailableOps(gs.level);
       ops.forEach(op => state.addPracticePoints(gs.level, op, practiceBonus));
       this.showToast(`🍦 Double Dip! +${practiceBonus} Practice Points`, 'gold');
     }
 
+    let plectrumsEarned = 0;
     if (gs.difficulty === 'goat') {
-      const plectrums = Math.floor(gs.correctCount / 2);
-      state.set('goldenPlectrums', state.get('goldenPlectrums') + plectrums);
+      plectrumsEarned = state.getGoatPlectrumReward(gs.correctCount);
+      if (plectrumsEarned > 0) {
+        state.set('goldenPlectrums', state.get('goldenPlectrums') + plectrumsEarned);
+      }
     }
 
     let stars = 0;
@@ -1524,7 +1720,7 @@ export class App {
 
     const tip = getSmartTip(gs.questions);
     this.handlePostGameUpdates();
-    this.showResults(gs, totalCoins, stars, tip, 0, bonuses);
+    this.showResults(gs, totalCoins, stars, tip, 0, bonuses, plectrumsEarned);
   }
 
   handlePostGameUpdates() {
@@ -1587,7 +1783,7 @@ export class App {
     }, 2000);
   }
 
-  showResults(gs, totalCoins, stars, tip, pointsEarned = 0, bonuses = null) {
+  showResults(gs, totalCoins, stars, tip, pointsEarned = 0, bonuses = null, plectrumsEarned = null) {
     const totalTime = Date.now() - gs.totalStartTime;
     const avgTime = gs.questionTimes.length > 0 
       ? (gs.questionTimes.reduce((a, b) => a + b, 0) / gs.questionTimes.length / 1000).toFixed(1) 
@@ -1682,7 +1878,7 @@ export class App {
           
           ${gs.difficulty === 'goat' ? `
             <div style="font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--accent-secondary);">
-              🎸 +${Math.floor(gs.correctCount / 2)} Golden Plectrums
+              🎸 +${plectrumsEarned !== null ? plectrumsEarned : state.getGoatPlectrumReward(gs.correctCount)} Golden Plectrums
             </div>
           ` : ''}
           
@@ -1747,6 +1943,8 @@ export class App {
 
   exitGame() {
     this.stopTimer();
+    this.clearPendingTimers();
+    this._pendingGame = null;
     if (this._keyHandler) {
       document.removeEventListener('keydown', this._keyHandler);
     }
@@ -1766,31 +1964,55 @@ export class App {
   }
 
   // === TIMER ===
+  clearPendingTimers() {
+    if (this._advanceTimeout) {
+      clearTimeout(this._advanceTimeout);
+      this._advanceTimeout = null;
+    }
+    if (this._resetTimeout) {
+      clearTimeout(this._resetTimeout);
+      this._resetTimeout = null;
+    }
+  }
+
   startTimer() {
+    this.stopTimer();
     const gs = this.gameState;
-    if (!gs || !gs.diffConfig.timer) return;
+    if (!gs || !gs.diffConfig.timer || gs.isResetting || gs.isCompleting) return;
 
     let base = gs.diffConfig.timer;
+    if (gs.difficulty === 'vibe' && (gs.energyDrinkActive || state.isEnergyDrinkActive())) base += 3;
+    if (gs.difficulty === 'goat' && (gs.turboTimerActive || state.isTurboTimerActive())) base += 2;
     if (gs.timeWarpActive) base += 5; // armed Time Warp gives +5s every question
     gs.timerValue = base;
     this.updateTimerDisplay();
 
     this.timerInterval = setInterval(() => {
-      if (gs.isTimerFrozen) return;
+      if (this.gameState !== gs || gs.isResetting || gs.isCompleting || gs.isSubmitting || gs.isShowingExplanation || gs.isTimerFrozen) return;
       
       gs.timerValue = Math.max(0, gs.timerValue - 0.1);
       this.updateTimerDisplay();
       
       if (gs.timerValue <= 0) {
-        // Time's up - same as wrong answer
+        // Time's up - stop timer and check defensive powerups individually
         this.stopTimer();
         
-        // Check armed safety
-        if (gs.safetyArmed) {
-          gs.safetyArmed = false;
-          this.showToast('🧷 Safety Pin saved you from timeout!', 'success');
+        const defense = this._consumeDefense(gs, 'timeout');
+        if (defense) {
+          this.showToast(defense.message, 'success');
+          if (defense.type === 'rewind') {
+            // Rewind gives a fresh attempt on the same question
+            gs.userAnswer = '';
+            this.renderGameScreen();
+            this.startTimer();
+            this.questionStartTime = Date.now();
+            return;
+          }
+          // Safety Pin / Shield Wall advances past the timed-out question cleanly
           gs.currentQuestion++;
           gs.userAnswer = '';
+          gs.fiftyFiftyCandidates = null;
+          gs.fiftyFiftyQ = -1;
           if (gs.currentQuestion >= 10) {
             this.completeSet();
           } else {
@@ -1979,9 +2201,27 @@ export class App {
       return;
     }
 
+    if (status === 'owned' && item.statusKey) {
+      // Allow switching/equipping owned status badges & titles
+      state.set('activeStatusBadge', item.statusKey);
+      this.showToast(`${item.emoji} ${item.name} equipped!`, 'success');
+      if (state.get('soundEffects')) SFX.shopBuy();
+      this.refreshShop();
+      return;
+    }
+
     if (status === 'owned' && item.unique) {
       this.showToast(`${item.emoji} Already owned!`, 'success');
       return;
+    }
+
+    // Enforce maxStack only on new purchases (backward compatible with existing larger stacks)
+    if (item.stackable && item.maxStack) {
+      const currentQty = (state.get('inventory') && state.get('inventory')[item.id]) || 0;
+      if (currentQty >= item.maxStack) {
+        this.showToast(`${item.emoji} Max stack reached (${item.maxStack})!`, 'error');
+        return;
+      }
     }
 
     // Show purchase modal
@@ -2023,7 +2263,10 @@ export class App {
 
     document.getElementById('purchaseModalBg').onclick = () => modal.classList.remove('show');
     document.getElementById('purchaseCancel').onclick = () => modal.classList.remove('show');
+    let buying = false;
     document.getElementById('purchaseConfirm').onclick = () => {
+      if (buying) return;
+      buying = true;
       this.purchaseItem(item, category);
       modal.classList.remove('show');
     };
@@ -2091,10 +2334,6 @@ export class App {
       state.addItem('streakFreezes', 1);
     }
 
-    if (item.id === 'megaPhone' || (item.bundle && item.bundle.megaPhone)) {
-      state.activateMegaPhone();
-    }
-
     this.showToast(`${item.emoji} ${item.name} purchased!`, 'gold');
     this.updateCoinDisplays();
     this.refreshShop();
@@ -2105,9 +2344,37 @@ export class App {
     let name = state.get('playerName');
     if (state.get('vipStatus')) name += ' 💎';
     const isHolo = state.get('holographicName');
-    const isPlectrumGod = state.get('plectrumGod');
-    const statusTitle = isPlectrumGod ? 'Plectrum God' : state.getStatusTitle();
+    const isGalaxyName = state.get('galaxyName');
+    const isDiamondName = state.get('diamondName');
+    const statusTitle = state.getStatusTitle();
     const statusEmoji = state.getStatusEmoji();
+
+    const cardClasses = [
+      'profile-header-card',
+      state.get('goldenAura') ? 'golden-aura' : '',
+      state.get('platinumFrame') ? 'platinum-frame' : '',
+      state.get('midnightHalo') ? 'midnight-halo' : '',
+      state.get('starBurst') ? 'star-burst' : '',
+      state.get('crownOfMath') ? 'has-crown' : '',
+    ].filter(Boolean).join(' ');
+
+    const avatarClasses = [
+      'profile-avatar',
+      state.get('rainbowAura') ? 'rainbow-aura' : '',
+    ].filter(Boolean).join(' ');
+
+    const nameClasses = [
+      'profile-name',
+      isDiamondName ? 'diamond-name' : isGalaxyName ? 'galaxy-name' : isHolo ? 'holographic' : '',
+    ].filter(Boolean).join(' ');
+
+    const badges = [];
+    if (state.get('crownOfMath')) badges.push('<span class="status-badge-pill">👑 Crown</span>');
+    if (state.get('fireBadge')) badges.push('<span class="status-badge-pill">🔥 Fire</span>');
+    if (state.get('roboBadge')) badges.push('<span class="status-badge-pill">🤖 Robo</span>');
+    if (state.get('piPin')) badges.push('<span class="status-badge-pill">π Pi</span>');
+    if (state.get('godModeBadge')) badges.push('<span class="status-badge-pill god-mode">🌠 God Mode</span>');
+    const badgesHTML = badges.length ? `<div class="status-badges-row">${badges.join('')}</div>` : '';
     const balance = state.get('balance');
     const goldenPlectrums = state.get('goldenPlectrums');
     const streakCount = state.get('streakCount');
@@ -2148,16 +2415,18 @@ export class App {
     return `
       ${this.renderHeaderBar('Profile', 'profileCoinDisplay')}
       <div class="screen-content">
-        <div class="profile-header-card ${state.get('goldenAura') ? 'golden-aura' : ''}">
-          <div class="profile-avatar" id="editAvatarBtn" style="position: relative; cursor: pointer;" title="Change Avatar">
+        <div class="${cardClasses}">
+          <div class="${avatarClasses}" id="editAvatarBtn" style="position: relative; cursor: pointer;" title="Change Avatar">
+            ${state.get('crownOfMath') ? '<span class="crown-float">👑</span>' : ''}
             ${statusEmoji}
             <div class="avatar-edit-trigger">✏️</div>
           </div>
-          <div class="profile-name ${isHolo ? 'holographic' : ''}">${name}</div>
+          <div class="${nameClasses}">${name}</div>
           <div class="profile-status-title">
             ${statusTitle}
             ${hasHabit ? '<br><span class="habit-power-badge" style="margin-top: 6px;">🔥 5× Habit Power Active</span>' : ''}
           </div>
+          ${badgesHTML}
         </div>
 
         <div class="daily-challenge-card mb-lg">
@@ -2344,6 +2613,22 @@ export class App {
         actionBtn = state.isDoubleDipActive() 
           ? '<span class="badge" style="background: var(--gold); color: #000; font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 700;">Active</span>' 
           : `<button class="btn btn-sm btn-secondary act-inv-btn" data-key="doubleDip" style="padding: 2px 8px; font-size: 11px;">Use</button>`;
+      } else if (item.key === 'xpExtravaganza') {
+        actionBtn = state.isXpExtravaganzaActive()
+          ? '<span class="badge" style="background: var(--gold); color: #000; font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 700;">Active</span>'
+          : `<button class="btn btn-sm btn-secondary act-inv-btn" data-key="xpExtravaganza" style="padding: 2px 8px; font-size: 11px;">Use</button>`;
+      } else if (item.key === 'plectrumPower') {
+        actionBtn = state.isPlectrumPowerActive()
+          ? '<span class="badge" style="background: var(--gold); color: #000; font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 700;">Active</span>'
+          : `<button class="btn btn-sm btn-secondary act-inv-btn" data-key="plectrumPower" style="padding: 2px 8px; font-size: 11px;">Use</button>`;
+      } else if (item.key === 'energyDrink') {
+        actionBtn = state.isEnergyDrinkActive()
+          ? '<span class="badge" style="background: var(--gold); color: #000; font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 700;">Active</span>'
+          : `<button class="btn btn-sm btn-secondary act-inv-btn" data-key="energyDrink" style="padding: 2px 8px; font-size: 11px;">Use</button>`;
+      } else if (item.key === 'turboTimer') {
+        actionBtn = state.isTurboTimerActive()
+          ? '<span class="badge" style="background: var(--gold); color: #000; font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 700;">Active</span>'
+          : `<button class="btn btn-sm btn-secondary act-inv-btn" data-key="turboTimer" style="padding: 2px 8px; font-size: 11px;">Use</button>`;
       } else if (item.key === 'streakFreezes') {
         actionBtn = '<span style="font-size: 11px; color: var(--accent); font-weight: 600;">Auto-protects</span>';
       }
@@ -2359,6 +2644,14 @@ export class App {
     }).join('');
   }
 
+  refreshProfile() {
+    const el = document.getElementById('screen-profile');
+    if (!el) return;
+    el.innerHTML = this.renderProfileScreen();
+    this.bindProfileEvents();
+    this.bindProfileBubble();
+  }
+
   bindProfileEvents() {
     document.querySelectorAll('.act-inv-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
@@ -2366,26 +2659,50 @@ export class App {
         if (k === 'coffeeBoosts') {
           if (state.useItem('coffeeBoosts')) {
             state.activateCoffeeBoost();
-            this.showToast('☕ Coffee Boost active for 30 minutes!', 'gold');
-            this.renderProfileScreen();
+            this.showToast('☕ Coffee Boost active! (+30 min)', 'gold');
+            this.refreshProfile();
           }
         } else if (k === 'weekendWarrior') {
           if (state.useItem('weekendWarrior')) {
             state.activateWeekendWarrior();
-            this.showToast('🎉 Weekend Warrior active for 1 hour!', 'gold');
-            this.renderProfileScreen();
+            this.showToast('🎉 Weekend Warrior active! (+1 hour)', 'gold');
+            this.refreshProfile();
           }
         } else if (k === 'megaPhone') {
           if (state.useItem('megaPhone')) {
             state.activateMegaPhone();
-            this.showToast('📣 Mega Phone active! 2× streak rewards for 7 days!', 'gold');
-            this.renderProfileScreen();
+            this.showToast('📣 Mega Phone active! 2× streak rewards (+7 days)!', 'gold');
+            this.refreshProfile();
           }
         } else if (k === 'doubleDip') {
           if (state.useItem('doubleDip')) {
             state.activateDoubleDip();
-            this.showToast('🍦 Double Dip active for 1 hour!', 'gold');
-            this.renderProfileScreen();
+            this.showToast('🍦 Double Dip active! (+1 hour)', 'gold');
+            this.refreshProfile();
+          }
+        } else if (k === 'xpExtravaganza') {
+          if (state.useItem('xpExtravaganza')) {
+            state.activateXpExtravaganza();
+            this.showToast('📈 XP Extravaganza active! +50% practice pts (+1 hr)', 'gold');
+            this.refreshProfile();
+          }
+        } else if (k === 'plectrumPower') {
+          if (state.useItem('plectrumPower')) {
+            state.activatePlectrumPower();
+            this.showToast('🎼 Plectrum Power active! 2× GOAT plectrums (+1 hr)', 'gold');
+            this.refreshProfile();
+          }
+        } else if (k === 'energyDrink') {
+          if (state.useItem('energyDrink')) {
+            state.activateEnergyDrink();
+            this.showToast('⚡ Energy Drink active! +3s Vibe Check timer (+30 min)', 'gold');
+            this.refreshProfile();
+          }
+        } else if (k === 'turboTimer') {
+          if (state.useItem('turboTimer')) {
+            state.activateTurboTimer();
+            this.showToast('⏱️ Turbo Timer active! +2s GOAT timer (+30 min)', 'gold');
+            this.refreshProfile();
           }
         }
       });
@@ -2798,6 +3115,8 @@ export class App {
     document.querySelectorAll('.tab-item').forEach(tab => {
       tab.addEventListener('click', () => {
         const target = tab.dataset.tab;
+        if (target === 'profile') this.refreshProfile();
+        else if (target === 'shop') this.refreshShop();
         this.navigateTo(target);
         
         // Update tab active state
