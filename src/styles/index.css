@@ -1678,6 +1678,30 @@ body {
   border-color: rgba(239, 68, 68, 0.4);
 }
 
+.game-timer.paused {
+  color: var(--accent-primary);
+  border-color: rgba(124, 58, 237, 0.45);
+  background: rgba(124, 58, 237, 0.12);
+}
+
+.game-timer.paused.retirement {
+  color: var(--accent-gold);
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.14);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
+}
+
+.time-pause-btn {
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+}
+
+.time-pause-btn.is-paused {
+  border-color: rgba(245, 158, 11, 0.55);
+  color: var(--accent-gold);
+  background: rgba(245, 158, 11, 0.12);
+}
+
 @keyframes timer-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }
@@ -2118,6 +2142,21 @@ body {
 .shop-item.equipped {
   border-color: rgba(124, 58, 237, 0.5);
   box-shadow: var(--shadow-glow-primary);
+}
+
+.shop-item.locked {
+  opacity: 0.65;
+  border-style: dashed;
+}
+
+.shop-item-locked {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface-glass);
+  border: var(--border-subtle);
 }
 
 .shop-item-icon {
@@ -2991,6 +3030,16 @@ body {
   background: var(--surface-glass-hover);
   box-shadow: 0 0 0 2px var(--accent-primary-glow);
 }
+
+.powerup-pick.retirement-pick {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.powerup-pick.retirement-pick:has(input:checked) {
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3);
+}
 .powerup-pick input { width: 18px; height: 18px; accent-color: var(--accent-primary); }
 .powerup-pick-icon { font-size: 26px; }
 .powerup-pick-info { flex: 1; }
@@ -3578,6 +3627,12 @@ body {
   border-color: var(--accent-gold);
   color: var(--accent-gold);
   box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
+}
+
+.status-badge-pill.retirement-badge {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.25), rgba(20, 184, 166, 0.25));
+  border-color: rgba(245, 158, 11, 0.55);
+  color: var(--accent-gold);
 }
 
 .sparkle-unicorn {

@@ -23,6 +23,7 @@ const SHOP_CATEGORIES = {
       { id: 'mirrorMirror', name: 'Mirror Mirror',  emoji: '🪞', description: 'Swap a question for an easier sibling problem.',           price: 650,  currency: 'coins', stackable: true, maxStack: 5  },
       { id: 'luckyClover',  name: 'Lucky Clover',   emoji: '🍀', description: '+15% chance for Lucky 13 to trigger this set.',            price: 1100, currency: 'coins', stackable: true, maxStack: 5  },
       { id: 'goldRush',     name: 'Gold Rush',      emoji: '💰', description: 'Triple the coin reward of one correct answer.',            price: 700,  currency: 'coins', stackable: true, maxStack: 5  },
+      { id: 'timePause',    name: 'Time Pause',     emoji: '⏸️', description: 'Pause the timer in GOAT Mode. Available at Legend levels (Lvl 8+) and beyond.', price: 1500, currency: 'coins', stackable: true, maxStack: 5, minLevel: 8, goatOnly: true },
     ]
   },
   boosts: {
@@ -142,6 +143,7 @@ const SHOP_CATEGORIES = {
       { id: 'diamondName',   name: 'Diamond Name',      emoji: '💎', description: 'Your player name in shimmering crystalline diamond.',     price: 120, currency: 'plectrums', unique: true, statusKey: 'diamondName' },
       { id: 'plectrum2x',    name: 'Plectrum Doubler',  emoji: '🎻', description: 'Permanently 2× plectrum drops in GOAT mode.',             price: 200, currency: 'plectrums', unique: true, statusKey: 'plectrum2xPerma' },
       { id: 'lifetimeCoffee',name: 'Lifetime Espresso', emoji: '☕', description: 'Permanent 1.25× coin earnings. No expiry.',                price: 250, currency: 'plectrums', unique: true, statusKey: 'lifetimeCoffee' },
+      { id: 'lifetimePause', name: 'Lifetime Pause',    emoji: '🏖️', description: 'Retirement Mode: permanently pause the GOAT Mode timer whenever you want. Enjoy maths without chasing the clock.', price: 300, currency: 'plectrums', unique: true, statusKey: 'lifetimePause', minLevel: 8, goatOnly: true, passiveUtility: true },
       { id: 'rockstarTitle', name: 'Rockstar Title',    emoji: '🤘', description: 'Display "Rockstar" as your title.',                       price: 65,  currency: 'plectrums', unique: true, statusKey: 'rockstarTitle' },
       { id: 'godModeBadge',  name: 'God Mode Badge',    emoji: '🌠', description: 'A pulsing celestial badge — the rarest flex.',            price: 300, currency: 'plectrums', unique: true, statusKey: 'godModeBadge' },
     ]
@@ -279,6 +281,13 @@ function getItemStatus(itemId, state) {
   }
 
   // Status / Exclusives — driven by statusKey or specific legacy keys
+  if (foundItem?.passiveUtility && foundItem?.statusKey === 'lifetimePause') {
+    if (state.lifetimePause) {
+      return state.lifetimePauseEnabled !== false ? 'equipped' : 'owned';
+    }
+    return 'available';
+  }
+
   if (foundItem?.statusKey) {
     if (state[foundItem.statusKey]) {
       return state.activeStatusBadge === foundItem.statusKey ? 'equipped' : 'owned';

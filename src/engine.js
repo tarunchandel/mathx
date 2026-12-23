@@ -361,7 +361,7 @@ function calculateSetBonuses(level, difficulty, correctCount, totalTime, options
     perfectBonus = Math.round(lvl * 50 * perfectMultiplier);
   }
 
-  if (diffConfig && diffConfig.timer && totalTime > 0) {
+  if (diffConfig && diffConfig.timer && totalTime > 0 && !options.timerPaused) {
     const maxTime = diffConfig.timer * 10 * 1000;
     const timeRatio = Math.max(0, 1 - (totalTime / maxTime));
     if (timeRatio > 0) {

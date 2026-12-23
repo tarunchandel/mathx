@@ -49,6 +49,7 @@ const DEFAULT_STATE = {
     mirrorMirror: 0,
     luckyClover: 0,
     goldRush: 0,
+    timePause: 0,
     coffeeBoosts: 0,
     streakFreezes: 0,
     weekendWarrior: 0,
@@ -103,6 +104,8 @@ const DEFAULT_STATE = {
   diamondName: false,
   plectrum2xPerma: false,
   lifetimeCoffee: false,
+  lifetimePause: false,
+  lifetimePauseEnabled: true,
   rockstarTitle: false,
   godModeBadge: false,
   activeStatusBadge: null,
@@ -511,6 +514,15 @@ class StateManager {
   canAccessLevel(level) {
     if (level === 1) return true;
     return this.areAllSubLevelsCompleted(level - 1);
+  }
+
+  hasReachedMinLevel(minLevel) {
+    if (!minLevel) return true;
+    return Math.max(Number(this.state.currentLevel) || 1, Number(this.state.highestLevel) || 1) >= minLevel;
+  }
+
+  hasReachedLegend() {
+    return this.hasReachedMinLevel(8);
   }
 
   recalculateCurrentLevel() {

@@ -71,6 +71,9 @@ export class App {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         this.handleKeyPress('submit');
+      } else if ((e.key === 'p' || e.key === 'P') && gs.canPauseTimer && !gs.isResetting && !gs.isSubmitting && !gs.isCompleting) {
+        e.preventDefault();
+        this.toggleGamePause();
       }
     });
   }
@@ -765,18 +768,33 @@ export class App {
       { key: 'energyDrink',     name: 'Energy Drink',      emoji: '⚡', desc: '+3s on Vibe Check timers (30 min).', vibeOnly: true },
       { key: 'turboTimer',      name: 'Turbo Timer',       emoji: '⏱️', desc: '+2s on GOAT Mode timers (30 min).', goatOnly: true },
       { key: 'plectrumPower',   name: 'Plectrum Power',    emoji: '🎼', desc: '2× plectrum drops in GOAT mode (1 hr).', goatOnly: true },
+      { key: 'timePause',       name: 'Time Pause',        emoji: '⏸️', desc: 'Pause the GOAT Mode timer (Legend Lvl 8+).', goatOnly: true, minLevel: 8 },
     ].filter(p =>
       (inv[p.key] || 0) > 0 &&
       (!p.timedOnly || diffConfig.timer) &&
       (!p.vibeOnly || difficulty === 'vibe') &&
       (!p.goatOnly || difficulty === 'goat') &&
+      (!p.minLevel || level >= p.minLevel) &&
       (!p.morningSunOnly || state.canUseMorningSun())
     );
 
+    const canUseLifetimePause = !!(state.get('lifetimePause') && difficulty === 'goat' && level >= 8);
+    const lifetimePauseDefaultOn = state.get('lifetimePauseEnabled') !== false;
+    const lifetimePauseHTML = canUseLifetimePause ? `
+      <label class="powerup-pick retirement-pick" data-lifetime-pause="1">
+        <input type="checkbox" data-lifetime-pause="1" ${lifetimePauseDefaultOn ? 'checked' : ''}>
+        <div class="powerup-pick-icon">🏖️</div>
+        <div class="powerup-pick-info">
+          <div class="powerup-pick-name">Lifetime Pause <span class="powerup-pick-count">· FREE</span></div>
+          <div class="powerup-pick-desc">Retirement Mode: start GOAT Mode with the timer paused. Enjoy maths at your own pace!</div>
+        </div>
+      </label>
+    ` : '';
+
     const screen = document.getElementById('screen-game');
-    const itemsHTML = armable.length === 0
+    const itemsHTML = (!canUseLifetimePause && armable.length === 0)
       ? `<div class="powerup-picker-empty">No powerups available. Visit the shop to stock up!</div>`
-      : armable.map(p => `
+      : lifetimePauseHTML + armable.map(p => `
           <label class="powerup-pick" data-key="${p.key}">
             <input type="checkbox" data-key="${p.key}">
             <div class="powerup-pick-icon">${p.emoji}</div>
@@ -819,7 +837,12 @@ export class App {
 
       const selected = {};
       screen.querySelectorAll('input[type="checkbox"]:checked').forEach(cb => {
+        if (cb.dataset.lifetimePause) {
+          selected.lifetimePause = true;
+          return;
+        }
         const k = cb.dataset.key;
+        if (!k) return;
         if (state.useItem(k)) { // consume only if still available
           selected[k] = true;
           if (k === 'coffeeBoosts') state.activateCoffeeBoost();
@@ -892,6 +915,10 @@ export class App {
     const safetyPinHits = armed.safetyPins ? 1 : 0;
     const shieldWallHits = armed.shieldWall ? 2 : 0;
     const rewindTimeHits = armed.rewindTime ? 1 : 0;
+    const lifetimePauseOwns = !!(state.get('lifetimePause') && difficulty === 'goat' && level >= 8);
+    const lifetimePauseActive = !!(lifetimePauseOwns && armed.lifetimePause);
+    const timePauseActive = !!(armed.timePause && difficulty === 'goat' && level >= 8);
+    const canPauseTimer = lifetimePauseOwns || timePauseActive;
 
     this.gameState = {
       isDailyQuiz,
@@ -906,7 +933,12 @@ export class App {
       questionTimes: [],
       totalStartTime: Date.now(),
       timerValue: diffConfig.timer,
-      isTimerFrozen: false,
+      isTimerFrozen: lifetimePauseActive,
+      lifetimePauseOwns,
+      lifetimePauseActive,
+      timePauseActive,
+      canPauseTimer,
+      pauseUsed: lifetimePauseActive,
 
       // Armed powerup flags (tracked separately so stacked defenses never desync)
       armed: armed,
@@ -972,6 +1004,8 @@ export class App {
     if (gs.difficulty === 'vibe' && (gs.energyDrinkActive || state.isEnergyDrinkActive())) armedChips.push('⚡');
     if (gs.difficulty === 'goat' && (gs.turboTimerActive || state.isTurboTimerActive())) armedChips.push('⏱️');
     if (gs.difficulty === 'goat' && (gs.plectrumPowerActive || state.isPlectrumPowerActive())) armedChips.push('🎼');
+    if (gs.lifetimePauseActive) armedChips.push('🏖️');
+    else if (gs.timePauseActive) armedChips.push('⏸️');
     if (gs.rocketFuelActive) armedChips.push('🚀');
     if (gs.luckyCloverActive) armedChips.push('🍀');
     if (gs.goldRushAvailable) armedChips.push('💰');
@@ -1046,6 +1080,23 @@ export class App {
       phoneFriendBtn = `<button class="btn btn-secondary btn-sm" id="btnPhoneFriend" style="margin-top: 6px; font-size: var(--fs-xs);">📞 Phone a Friend (Skip)</button>`;
     }
 
+    // Time Pause / Lifetime Pause toggle button (GOAT Mode, Legend Lvl 8+)
+    let pauseBtn = '';
+    if (gs.canPauseTimer && diffConfig.timer) {
+      const pauseLabel = gs.isTimerFrozen
+        ? '▶️ Resume Timer'
+        : (gs.lifetimePauseOwns ? '🏖️ Pause (Lifetime)' : '⏸️ Pause Timer');
+      pauseBtn = `<button class="btn btn-secondary btn-sm time-pause-btn ${gs.isTimerFrozen ? 'is-paused' : ''}" id="btnTogglePause">${pauseLabel}</button>`;
+    }
+
+    const timerClasses = ['game-timer'];
+    let timerText = `${gs.timerValue}s`;
+    if (gs.isTimerFrozen) {
+      timerClasses.push('paused');
+      if (gs.lifetimePauseActive) timerClasses.push('retirement');
+      timerText = gs.lifetimePauseActive ? '🏖️ ∞' : `⏸️ ${Number(gs.timerValue).toFixed(1)}s`;
+    }
+
     // Practice Mental Math toggle button
     const mentalMathActive = this.sessionMentalMath !== undefined 
       ? this.sessionMentalMath 
@@ -1064,7 +1115,7 @@ export class App {
         <div class="game-top-bar">
           <button class="game-close-btn" id="gameCloseBtn">✕</button>
           <div class="game-level-badge">${gs.isDailyQuiz ? 'DAILY' : `LVL ${gs.level}`} · ${gs.diffConfig.label}</div>
-          ${diffConfig.timer ? `<div class="game-timer" id="gameTimer">${gs.timerValue}s</div>` : '<div></div>'}
+          ${diffConfig.timer ? `<div class="${timerClasses.join(' ')}" id="gameTimer">${timerText}</div>` : '<div></div>'}
         </div>
         <div class="game-progress">
           <div class="game-progress-fill" style="width: ${(gs.currentQuestion / 10) * 100}%"></div>
@@ -1079,9 +1130,10 @@ export class App {
         ${crystalHint}
         ${fiftyFiftyChip}
         ${hintMasterCard}
-        <div style="display: flex; gap: var(--space-xs); justify-content: center;">
+        <div style="display: flex; gap: var(--space-xs); justify-content: center; flex-wrap: wrap;">
           ${autoSolveBtn}
           ${phoneFriendBtn}
+          ${pauseBtn}
         </div>
         <div class="answer-display" id="answerDisplay">
           <span id="answerText">${gs.userAnswer}</span><span class="cursor-blink"></span>
@@ -1197,6 +1249,33 @@ export class App {
         this.renderGameScreen();
       });
     }
+
+    // Time Pause / Lifetime Pause toggle button
+    const pauseBtn = document.getElementById('btnTogglePause');
+    if (pauseBtn) {
+      pauseBtn.addEventListener('click', () => this.toggleGamePause());
+    }
+  }
+
+  toggleGamePause() {
+    const gs = this.gameState;
+    if (!gs || !gs.canPauseTimer || gs.isResetting || gs.isSubmitting || gs.isCompleting || gs.isShowingExplanation) return;
+    gs.isTimerFrozen = !gs.isTimerFrozen;
+    if (gs.isTimerFrozen) {
+      gs.pauseUsed = true;
+      if (gs.lifetimePauseOwns) gs.lifetimePauseActive = true;
+      this.showToast(
+        gs.lifetimePauseOwns
+          ? '🏖️ Timer paused — enjoy the maths!'
+          : '⏸️ Timer paused! Take your time.',
+        'gold'
+      );
+    } else {
+      if (gs.lifetimePauseOwns) gs.lifetimePauseActive = false;
+      this.showToast('▶️ Timer resumed!', 'success');
+    }
+    this.renderGameScreen();
+    this.updateTimerDisplay();
   }
 
   handleKeyPress(key) {
@@ -1626,6 +1705,7 @@ export class App {
     const bonuses = calculateSetBonuses(gs.level, gs.difficulty, gs.correctCount, totalPlayTime, {
       comboCarnival: gs.comboCarnivalActive,
       hasHabitPower: state.hasHabitPower(),
+      timerPaused: !!gs.pauseUsed,
     });
 
     let totalCoins = gs.setCoins + bonuses.totalBonuses;
@@ -1881,6 +1961,11 @@ export class App {
               🎸 +${plectrumsEarned !== null ? plectrumsEarned : state.getGoatPlectrumReward(gs.correctCount)} Golden Plectrums
             </div>
           ` : ''}
+          ${gs.pauseUsed ? `
+            <div style="font-size: var(--fs-xs); color: var(--accent-gold); margin-top: 2px;">
+              ${gs.lifetimePauseOwns ? '🏖️ Retirement Mode — zero clock pressure' : '⏸️ Time Pause used this set'}
+            </div>
+          ` : ''}
           
           <div class="results-stats">
             <div class="stat-card">
@@ -2039,7 +2124,18 @@ export class App {
     const timerEl = document.getElementById('gameTimer');
     if (!timerEl || !this.gameState) return;
     
-    const val = this.gameState.timerValue;
+    const gs = this.gameState;
+    const val = gs.timerValue;
+
+    if (gs.isTimerFrozen) {
+      timerEl.classList.remove('danger');
+      timerEl.classList.add('paused');
+      timerEl.classList.toggle('retirement', !!gs.lifetimePauseActive);
+      timerEl.textContent = gs.lifetimePauseActive ? '🏖️ ∞' : `⏸️ ${val.toFixed(1)}s`;
+      return;
+    }
+
+    timerEl.classList.remove('paused', 'retirement');
     timerEl.textContent = `${val.toFixed(1)}s`;
     
     if (val <= 2) {
@@ -2079,15 +2175,19 @@ export class App {
 
     const itemsHTML = items.map(item => {
       const status = getItemStatus(item.id, stateData);
+      const isLevelLocked = !!(item.minLevel && status === 'available' && !state.hasReachedMinLevel(item.minLevel));
       let priceHTML = '';
       let statusClass = '';
       
       let currencyIcon = item.currency === 'plectrums' ? '🎸' : '🪙';
-      if (status === 'equipped') {
-        priceHTML = `<div class="shop-item-equipped">✓ Equipped</div>`;
+      if (isLevelLocked) {
+        priceHTML = `<div class="shop-item-locked">🔒 Legend (Lvl ${item.minLevel}+)</div><div class="shop-item-price" style="opacity:0.65;">${currencyIcon} ${this.formatNumber(item.price)}</div>`;
+        statusClass = 'locked';
+      } else if (status === 'equipped') {
+        priceHTML = `<div class="shop-item-equipped">✓ ${item.passiveUtility ? 'Active' : 'Equipped'}</div>`;
         statusClass = 'equipped';
       } else if (status === 'owned') {
-        priceHTML = `<div class="shop-item-owned">✓ Owned</div>`;
+        priceHTML = `<div class="shop-item-owned">✓ ${item.passiveUtility ? 'Owned (Off)' : 'Owned'}</div>`;
         statusClass = 'owned';
       } else if (status.startsWith('owned:')) {
         const count = status.split(':')[1];
@@ -2165,9 +2265,29 @@ export class App {
 
     const status = getItemStatus(itemId, stateData);
 
+    if (item.passiveUtility && item.statusKey === 'lifetimePause' && state.get('lifetimePause')) {
+      const nextEnabled = state.get('lifetimePauseEnabled') === false;
+      state.set('lifetimePauseEnabled', nextEnabled);
+      this.showToast(
+        nextEnabled
+          ? '🏖️ Retirement Mode ON — GOAT Mode starts paused!'
+          : '⏱️ Retirement Mode OFF — timer runs normally unless you tap Pause.',
+        nextEnabled ? 'gold' : 'success'
+      );
+      if (state.get('soundEffects')) SFX.shopBuy();
+      this.refreshShop();
+      return;
+    }
+
     if (status === 'equipped') {
       // Already equipped
       this.showToast(`${item.emoji} Already equipped!`, 'success');
+      return;
+    }
+
+    if (item.minLevel && status === 'available' && !state.hasReachedMinLevel(item.minLevel)) {
+      this.showToast(`🔒 Unlocks at Legend (Level ${item.minLevel}+)!`, 'error');
+      if (state.get('haptics')) Haptics.failure();
       return;
     }
 
@@ -2315,6 +2435,9 @@ export class App {
       for (const [k, count] of Object.entries(item.bundle)) {
         state.addItem(k, count);
       }
+    } else if (item.passiveUtility && item.statusKey === 'lifetimePause') {
+      state.set('lifetimePause', true);
+      state.set('lifetimePauseEnabled', true);
     } else if (item.statusKey) {
       state.set(item.statusKey, true);
       // Auto-equip exclusive titles/badges
@@ -2374,6 +2497,7 @@ export class App {
     if (state.get('roboBadge')) badges.push('<span class="status-badge-pill">🤖 Robo</span>');
     if (state.get('piPin')) badges.push('<span class="status-badge-pill">π Pi</span>');
     if (state.get('godModeBadge')) badges.push('<span class="status-badge-pill god-mode">🌠 God Mode</span>');
+    if (state.get('lifetimePause')) badges.push('<span class="status-badge-pill retirement-badge">🏖️ Retired</span>');
     const badgesHTML = badges.length ? `<div class="status-badges-row">${badges.join('')}</div>` : '';
     const balance = state.get('balance');
     const goldenPlectrums = state.get('goldenPlectrums');
@@ -2576,6 +2700,7 @@ export class App {
       { key: 'mirrorMirror', name: 'Mirror Mirror', emoji: '🪞' },
       { key: 'luckyClover', name: 'Lucky Clover', emoji: '🍀' },
       { key: 'goldRush', name: 'Gold Rush', emoji: '💰' },
+      { key: 'timePause', name: 'Time Pause', emoji: '⏸️' },
       { key: 'coffeeBoosts', name: 'Coffee Boosts', emoji: '☕' },
       { key: 'streakFreezes', name: 'Streak Freezes', emoji: '🧊' },
       { key: 'weekendWarrior', name: 'Weekend Warrior', emoji: '🎉' },
@@ -2591,11 +2716,24 @@ export class App {
       { key: 'comboCarnival', name: 'Combo Carnival', emoji: '🎪' },
     ].filter(it => (inv[it.key] || 0) > 0);
 
-    if (items.length === 0) {
+    const hasLifetimePause = !!state.get('lifetimePause');
+    if (items.length === 0 && !hasLifetimePause) {
       return `<div class="settings-row"><div class="settings-row-label" style="text-align:center; width:100%; color: var(--text-tertiary);">No items yet — visit the Shop!</div></div>`;
     }
 
-    return items.map(item => {
+    const lifetimePauseRow = hasLifetimePause ? (() => {
+      const enabled = state.get('lifetimePauseEnabled') !== false;
+      return `
+        <div class="settings-row" style="display: flex; justify-content: space-between; align-items: center;">
+          <div class="settings-row-label">🏖️ Lifetime Pause <span style="opacity: 0.6; font-size: 12px;">(Retirement)</span></div>
+          <div class="settings-row-value" style="display: flex; align-items: center; gap: 8px;">
+            <button class="btn btn-sm ${enabled ? 'btn-gold' : 'btn-secondary'} act-inv-btn" data-key="lifetimePauseToggle" style="padding: 2px 8px; font-size: 11px;">${enabled ? 'ON' : 'OFF'}</button>
+          </div>
+        </div>
+      `;
+    })() : '';
+
+    return lifetimePauseRow + items.map(item => {
       let actionBtn = '';
       if (item.key === 'coffeeBoosts') {
         actionBtn = state.isCoffeeBoostActive() 
@@ -2631,6 +2769,8 @@ export class App {
           : `<button class="btn btn-sm btn-secondary act-inv-btn" data-key="turboTimer" style="padding: 2px 8px; font-size: 11px;">Use</button>`;
       } else if (item.key === 'streakFreezes') {
         actionBtn = '<span style="font-size: 11px; color: var(--accent); font-weight: 600;">Auto-protects</span>';
+      } else if (item.key === 'timePause') {
+        actionBtn = '<span style="font-size: 11px; color: var(--accent); font-weight: 600;">GOAT Lvl 8+</span>';
       }
 
       return `
@@ -2704,6 +2844,16 @@ export class App {
             this.showToast('⏱️ Turbo Timer active! +2s GOAT timer (+30 min)', 'gold');
             this.refreshProfile();
           }
+        } else if (k === 'lifetimePauseToggle') {
+          const nextEnabled = state.get('lifetimePauseEnabled') === false;
+          state.set('lifetimePauseEnabled', nextEnabled);
+          this.showToast(
+            nextEnabled
+              ? '🏖️ Retirement Mode ON — GOAT Mode starts paused!'
+              : '⏱️ Retirement Mode OFF — timer runs normally unless you pause.',
+            nextEnabled ? 'gold' : 'success'
+          );
+          this.refreshProfile();
         }
       });
     });
