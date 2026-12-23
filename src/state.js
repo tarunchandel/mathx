@@ -134,6 +134,21 @@ const DEFAULT_STATE = {
     rewardPlectrums: 10
   },
 
+  // Daily Quiz (unlocked after completing all 10 stages; resets daily)
+  dailyQuiz: {
+    date: null,
+    completed: {
+      chill: false,
+      vibe: false,
+      goat: false,
+    },
+    bestScores: {
+      chill: 0,
+      vibe: 0,
+      goat: 0,
+    },
+  },
+
   // Settings
   haptics: true,
   soundEffects: true,
@@ -414,6 +429,78 @@ class StateManager {
     const sub = this.state.subLevelCompleted[String(level)];
     if (!sub) return false;
     return !!sub.chill && !!sub.vibe && !!sub.goat;
+  }
+
+  hasCompletedAllStages() {
+    for (let lvl = 1; lvl <= 10; lvl++) {
+      if (!this.areAllSubLevelsCompleted(lvl)) return false;
+    }
+    return true;
+  }
+
+  // Daily Quiz (unlocked after all 10 stages; resets daily)
+  checkDailyQuiz() {
+    const today = new Date().toDateString();
+    const dq = this.state.dailyQuiz;
+    const isValidShape = dq && typeof dq === 'object'
+      && dq.completed && typeof dq.completed === 'object'
+      && dq.bestScores && typeof dq.bestScores === 'object';
+
+    if (!isValidShape || dq.date !== today) {
+      this.state.dailyQuiz = {
+        date: today,
+        completed: { chill: false, vibe: false, goat: false },
+        bestScores: { chill: 0, vibe: 0, goat: 0 },
+      };
+      this._save();
+      this._notify('dailyQuiz', this.state.dailyQuiz);
+    }
+  }
+
+  isDailyQuizDifficultyCompleted(difficulty) {
+    this.checkDailyQuiz();
+    return !!this.state.dailyQuiz.completed[difficulty];
+  }
+
+  isDailyQuizDifficultyUnlocked(difficulty) {
+    this.checkDailyQuiz();
+    if (!this.hasCompletedAllStages()) return false;
+    if (difficulty === 'chill') return true;
+    if (difficulty === 'vibe') return !!this.state.dailyQuiz.completed.chill;
+    if (difficulty === 'goat') return !!this.state.dailyQuiz.completed.vibe;
+    return false;
+  }
+
+  getDailyQuizBestScore(difficulty) {
+    this.checkDailyQuiz();
+    return this.state.dailyQuiz.bestScores[difficulty] || 0;
+  }
+
+  getDailyQuizCompletedCount() {
+    this.checkDailyQuiz();
+    const c = this.state.dailyQuiz.completed;
+    return (c.chill ? 1 : 0) + (c.vibe ? 1 : 0) + (c.goat ? 1 : 0);
+  }
+
+  completeDailyQuiz(difficulty, score) {
+    this.checkDailyQuiz();
+    const dq = this.state.dailyQuiz;
+    if (!['chill', 'vibe', 'goat'].includes(difficulty)) return false;
+
+    const prevBest = dq.bestScores[difficulty] || 0;
+    if (score > prevBest) {
+      dq.bestScores[difficulty] = score;
+    }
+
+    const wasCompleted = !!dq.completed[difficulty];
+    const solved = score >= 8;
+    if (solved) {
+      dq.completed[difficulty] = true;
+    }
+
+    this._save();
+    this._notify('dailyQuiz', dq);
+    return solved && !wasCompleted;
   }
 
   canAccessLevel(level) {

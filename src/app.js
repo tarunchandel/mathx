@@ -31,6 +31,7 @@ export class App {
 
     document.documentElement.setAttribute('data-theme', state.get('currentTheme') || 'midnights');
     state.checkStreak();
+    state.checkDailyQuiz();
     state.recalculateCurrentLevel();
     this.showSplash();
   }
@@ -124,6 +125,7 @@ export class App {
         state.switchProfile(pid);
         document.documentElement.setAttribute('data-theme', state.get('currentTheme') || 'midnights');
         state.checkStreak();
+        state.checkDailyQuiz();
         state.recalculateCurrentLevel();
         this.showSplash();
       });
@@ -168,6 +170,7 @@ export class App {
         state.createProfile(name, pickedEmoji);
         document.documentElement.setAttribute('data-theme', state.get('currentTheme') || 'midnights');
         state.checkStreak();
+        state.checkDailyQuiz();
         state.recalculateCurrentLevel();
         this.showSplash();
       };
@@ -254,6 +257,7 @@ export class App {
         state.switchProfile(pid);
         document.documentElement.setAttribute('data-theme', state.get('currentTheme') || 'midnights');
         state.checkStreak();
+        state.checkDailyQuiz();
         state.recalculateCurrentLevel();
         close();
         this.render(); // full re-render with new profile context
@@ -304,6 +308,7 @@ export class App {
       ${this.renderScreen('profile', this.renderProfileScreen())}
       ${this.renderTabBar()}
       ${this.renderLevelModal()}
+      ${this.renderDailyQuizModal()}
       ${this.renderPurchaseModal()}
       ${this.renderProfilePopover()}
       <div class="toast-container" id="toastContainer"></div>
@@ -333,17 +338,19 @@ export class App {
 
   // === PATH SCREEN ===
   renderPathScreen() {
+    state.checkDailyQuiz();
     const currentLevel = state.get('currentLevel');
     const levelStars = state.get('levelStars') || {};
     const statusTitle = state.getStatusTitle();
     const statusEmoji = state.getStatusEmoji();
+    const allStagesComplete = state.hasCompletedAllStages();
 
     let nodesHTML = '';
     for (let lvl = 1; lvl <= 10; lvl++) {
       const config = getLevelConfig(lvl);
       const stars = levelStars[String(lvl)] || 0;
-      const isCompleted = lvl < currentLevel;
-      const isCurrent = lvl === currentLevel;
+      const isCompleted = lvl < currentLevel || (lvl === 10 && allStagesComplete);
+      const isCurrent = lvl === currentLevel && !isCompleted;
       const isLocked = lvl > currentLevel;
       
       let statusClass = 'locked';
@@ -374,13 +381,38 @@ export class App {
       `;
     }
 
+    if (allStagesComplete) {
+      const dqCompleted = state.getDailyQuizCompletedCount();
+      const dqAllDone = dqCompleted === 3;
+      const tiers = ['chill', 'vibe', 'goat'];
+      const tierPillsHTML = tiers.map(key => {
+        const cfg = getDifficultyConfig(key, 10);
+        const done = state.isDailyQuizDifficultyCompleted(key);
+        const unlocked = state.isDailyQuizDifficultyUnlocked(key);
+        const pillClass = done ? 'done' : unlocked ? 'unlocked' : 'locked';
+        return `<span class="daily-tier-pill ${pillClass}">${done ? '✓' : unlocked ? cfg.emoji : '🔒'} ${cfg.label}</span>`;
+      }).join('');
+
+      nodesHTML += `
+        <div class="node-connector ${dqAllDone ? 'completed' : 'current'}"></div>
+        <div class="node-item daily-quiz-node ${dqAllDone ? 'completed' : 'current'}" id="dailyQuizNode">
+          <div class="node-badge daily-quiz-badge">${dqAllDone ? '🏆' : '📅'}</div>
+          <div class="node-info" style="flex:1;">
+            <div class="node-level">Daily Quiz</div>
+            <div class="node-status">${dqAllDone ? 'All 3 cleared today! Resets tomorrow' : `${dqCompleted}/3 cleared · Resets daily`}</div>
+            <div class="daily-tier-pills">${tierPillsHTML}</div>
+          </div>
+        </div>
+      `;
+    }
+
     return `
       ${this.renderHeaderBar('MathX', 'coinDisplay')}
       <div class="screen-content" id="pathScrollArea">
         <div style="text-align:center; margin-bottom: var(--space-lg);">
           <div style="font-size: var(--fs-3xl);">${statusEmoji}</div>
           <div style="font-family: var(--font-display); font-weight: 800; font-size: var(--fs-xl); margin-top: var(--space-sm);">${statusTitle}</div>
-          <div style="font-size: var(--fs-xs); color: var(--text-secondary);">Level ${currentLevel} of 10</div>
+          <div style="font-size: var(--fs-xs); color: var(--text-secondary);">${allStagesComplete ? 'All 10 Stages Complete · Daily Quiz Unlocked' : `Level ${currentLevel} of 10`}</div>
         </div>
         <div class="node-map">
           ${nodesHTML}
@@ -390,13 +422,104 @@ export class App {
   }
 
   bindPathEvents() {
-    document.querySelectorAll('.node-item:not(.locked)').forEach(node => {
+    document.querySelectorAll('.node-item[data-level]:not(.locked)').forEach(node => {
       node.addEventListener('click', () => {
         const level = parseInt(node.dataset.level);
         this.selectedLevel = level;
         this.showLevelModal(level);
       });
     });
+
+    const dailyQuizNode = document.getElementById('dailyQuizNode');
+    if (dailyQuizNode) {
+      dailyQuizNode.addEventListener('click', () => {
+        this.showDailyQuizModal();
+      });
+    }
+  }
+
+  // === DAILY QUIZ MODAL ===
+  renderDailyQuizModal() {
+    return `
+      <div class="difficulty-modal" id="dailyQuizModal">
+        <div class="difficulty-overlay" id="dailyQuizOverlay"></div>
+        <div class="difficulty-sheet" style="max-height: 85vh; overflow-y: auto;">
+          <div class="sheet-handle"></div>
+          <div class="difficulty-title">📅 Daily Quiz</div>
+          <div class="daily-quiz-modal-sub">Score 8/10 or higher to clear a level and unlock the next. Resets every day.</div>
+          <div class="difficulty-options" id="dailyQuizOptions"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  showDailyQuizModal() {
+    state.checkDailyQuiz();
+    const modal = document.getElementById('dailyQuizModal');
+    const optionsEl = document.getElementById('dailyQuizOptions');
+    if (!modal || !optionsEl) return;
+
+    const order = ['chill', 'vibe', 'goat'];
+    const prereqLabel = { vibe: 'Chill', goat: 'Vibe Check' };
+    let html = '';
+
+    order.forEach(diffKey => {
+      const diffConfig = getDifficultyConfig(diffKey, 10);
+      const isUnlocked = state.isDailyQuizDifficultyUnlocked(diffKey);
+      const isComplete = state.isDailyQuizDifficultyCompleted(diffKey);
+      const bestScore = state.getDailyQuizBestScore(diffKey);
+
+      if (!isUnlocked) {
+        html += `
+          <div class="difficulty-option locked" style="opacity: 0.45; cursor: default;">
+            <div class="diff-icon">🔒</div>
+            <div class="diff-info">
+              <div class="diff-name">${diffConfig.label}</div>
+              <div class="diff-desc">Solve ${prereqLabel[diffKey]} (8+/10) today to unlock</div>
+            </div>
+            <div class="diff-mult">${diffConfig.multiplier}×</div>
+          </div>
+        `;
+      } else {
+        const bestText = bestScore > 0 ? ` · Best today: ${bestScore}/10` : '';
+        html += `
+          <div class="difficulty-option daily-quiz-opt" data-diff="${diffKey}" style="border: 1px solid ${isComplete ? 'var(--success)' : 'var(--border)'}">
+            <div class="diff-icon">${diffConfig.emoji}</div>
+            <div class="diff-info">
+              <div class="diff-name">${diffConfig.label}</div>
+              <div class="diff-desc">${diffConfig.desc}${bestText}</div>
+            </div>
+            <div class="diff-mult">${isComplete ? '<span style="color:var(--success); font-size: 20px;">✓</span>' : diffConfig.multiplier + '×'}</div>
+          </div>
+        `;
+      }
+    });
+
+    optionsEl.innerHTML = html;
+    modal.classList.add('show');
+
+    document.getElementById('dailyQuizOverlay').onclick = () => this.hideDailyQuizModal();
+
+    optionsEl.querySelectorAll('.daily-quiz-opt').forEach(opt => {
+      opt.onclick = () => {
+        const diff = opt.dataset.diff;
+        this.hideDailyQuizModal();
+        setTimeout(() => this.startDailyQuiz(diff), 300);
+      };
+    });
+  }
+
+  hideDailyQuizModal() {
+    const modal = document.getElementById('dailyQuizModal');
+    if (modal) modal.classList.remove('show');
+  }
+
+  startDailyQuiz(difficulty) {
+    if (!state.isDailyQuizDifficultyUnlocked(difficulty)) {
+      this.showToast('Clear the lower level first to unlock this!', 'error');
+      return;
+    }
+    this.startGame(10, difficulty, { isDailyQuiz: true });
   }
 
   // === LEVEL MODAL ===
@@ -592,12 +715,13 @@ export class App {
 
   // === GAME SCREEN ===
   // Public entry: shows pre-quiz powerup picker, then starts the quiz.
-  startGame(level, difficulty) {
-    this._pendingGame = { level, difficulty };
-    this.showPowerupPicker(level, difficulty);
+  startGame(level, difficulty, options = {}) {
+    this._pendingGame = { level, difficulty, options };
+    this.showPowerupPicker(level, difficulty, options);
   }
 
-  showPowerupPicker(level, difficulty) {
+  showPowerupPicker(level, difficulty, options = {}) {
+    const isDailyQuiz = !!options.isDailyQuiz;
     const diffConfig = getDifficultyConfig(difficulty, level);
     const inv = state.get('inventory') || {};
     // All 14 Shop Powerups + armable boosts
@@ -647,7 +771,7 @@ export class App {
       </div>
       <div class="screen-content">
         <div class="powerup-picker-card">
-          <div class="powerup-picker-title">Level ${level} · ${diffConfig.label}</div>
+          <div class="powerup-picker-title">${isDailyQuiz ? '📅 Daily Quiz' : `Level ${level}`} · ${diffConfig.label}</div>
           <div class="powerup-picker-sub">Pick power-ups to arm for this run. They'll be consumed automatically.</div>
           <div class="powerup-picker-list">${itemsHTML}</div>
           <button class="btn btn-primary btn-full btn-lg" id="ppStartBtn">Start Quiz ›</button>
@@ -672,11 +796,12 @@ export class App {
         if (k === 'weekendWarrior') state.activateWeekendWarrior();
         if (k === 'doubleDip') state.activateDoubleDip();
       });
-      this._actuallyStartGame(level, difficulty, selected);
+      this._actuallyStartGame(level, difficulty, selected, options);
     };
   }
 
-  _actuallyStartGame(level, difficulty, armed = {}) {
+  _actuallyStartGame(level, difficulty, armed = {}, options = {}) {
+    const isDailyQuiz = !!options.isDailyQuiz;
     let questions = generateQuestionSet(level);
     const diffConfig = getDifficultyConfig(difficulty, level);
 
@@ -698,6 +823,7 @@ export class App {
     }
 
     this.gameState = {
+      isDailyQuiz,
       level,
       difficulty,
       diffConfig,
@@ -844,7 +970,7 @@ export class App {
       <div class="game-header">
         <div class="game-top-bar">
           <button class="game-close-btn" id="gameCloseBtn">✕</button>
-          <div class="game-level-badge">LVL ${gs.level} · ${gs.diffConfig.label}</div>
+          <div class="game-level-badge">${gs.isDailyQuiz ? 'DAILY' : `LVL ${gs.level}`} · ${gs.diffConfig.label}</div>
           ${diffConfig.timer ? `<div class="game-timer" id="gameTimer">${gs.timerValue}s</div>` : '<div></div>'}
         </div>
         <div class="game-progress">
@@ -1351,18 +1477,35 @@ export class App {
     if (gs.correctCount >= 9) stars = 2;
     if (gs.correctCount === 10) stars = 3;
 
-    const levelStars = { ...state.get('levelStars') };
-    const prevStars = levelStars[String(gs.level)] || 0;
-    levelStars[String(gs.level)] = Math.max(prevStars, stars);
-    state.set('levelStars', levelStars);
+    let dailyNewlySolved = false;
+    if (gs.isDailyQuiz) {
+      dailyNewlySolved = state.completeDailyQuiz(gs.difficulty, gs.correctCount);
+      if (dailyNewlySolved) {
+        const nextMap = { chill: 'Vibe Check', vibe: 'GOAT Mode' };
+        const nextName = nextMap[gs.difficulty];
+        setTimeout(() => {
+          this.showToast(
+            nextName
+              ? `🔓 Daily ${nextName} unlocked!`
+              : '🏆 All 3 Daily Quiz levels cleared today!',
+            'gold'
+          );
+        }, 700);
+      }
+    } else {
+      const levelStars = { ...state.get('levelStars') };
+      const prevStars = levelStars[String(gs.level)] || 0;
+      levelStars[String(gs.level)] = Math.max(prevStars, stars);
+      state.set('levelStars', levelStars);
 
-    // Complete sub-level if they get 8 or more correct
-    if (gs.correctCount >= 8) {
-      state.completeSubLevel(gs.level, gs.difficulty);
+      // Complete sub-level if they get 8 or more correct
+      if (gs.correctCount >= 8) {
+        state.completeSubLevel(gs.level, gs.difficulty);
+      }
+
+      // Check level progression based on sub-levels completed
+      state.recalculateCurrentLevel();
     }
-
-    // Check level progression based on sub-levels completed
-    state.recalculateCurrentLevel();
 
     if (gs.correctCount === 10) {
       state.set('perfectSets', state.get('perfectSets') + 1);
@@ -1497,6 +1640,23 @@ export class App {
       `<span class="star-earned" style="font-size: var(--fs-3xl);">${s <= stars ? '⭐' : '☆'}</span>`
     ).join('');
 
+    const nextDailyDiff = gs.isDailyQuiz
+      ? (gs.difficulty === 'chill' ? 'vibe' : gs.difficulty === 'vibe' ? 'goat' : null)
+      : null;
+    const canPlayNextDaily = !!(nextDailyDiff && state.isDailyQuizDifficultyUnlocked(nextDailyDiff));
+    const nextDailyConfig = canPlayNextDaily ? getDifficultyConfig(nextDailyDiff, 10) : null;
+    const dailyProgressHTML = gs.isDailyQuiz ? `
+      <div class="daily-tier-pills" style="justify-content:center; margin-top: var(--space-xs);">
+        ${['chill', 'vibe', 'goat'].map(key => {
+          const cfg = getDifficultyConfig(key, 10);
+          const done = state.isDailyQuizDifficultyCompleted(key);
+          const unlocked = state.isDailyQuizDifficultyUnlocked(key);
+          const pillClass = done ? 'done' : unlocked ? 'unlocked' : 'locked';
+          return `<span class="daily-tier-pill ${pillClass}">${done ? '✓' : unlocked ? cfg.emoji : '🔒'} ${cfg.label}</span>`;
+        }).join('')}
+      </div>
+    ` : '';
+
     const screen = document.getElementById('screen-results');
     screen.innerHTML = `
       <div class="screen-content">
@@ -1504,8 +1664,11 @@ export class App {
           <div style="font-size: var(--fs-5xl);">${gradeEmoji}</div>
           <div>${starsHTML}</div>
           <div style="font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 900;">
-            ${gs.correctCount === 10 ? 'Perfect Set!' : gs.correctCount >= 8 ? 'Great Job!' : gs.correctCount >= 5 ? 'Good Effort!' : 'Keep Practicing!'}
+            ${gs.isDailyQuiz
+              ? (gs.correctCount >= 8 ? 'Daily Level Cleared!' : 'Score 8+ to Unlock Next')
+              : (gs.correctCount === 10 ? 'Perfect Set!' : gs.correctCount >= 8 ? 'Great Job!' : gs.correctCount >= 5 ? 'Good Effort!' : 'Keep Practicing!')}
           </div>
+          ${dailyProgressHTML}
           
           <div class="results-coins">
             <span>🪙</span>
@@ -1537,8 +1700,8 @@ export class App {
               <div class="stat-label">Difficulty</div>
             </div>
             <div class="stat-card">
-              <div class="stat-value">Lvl ${gs.level}</div>
-              <div class="stat-label">Level</div>
+              <div class="stat-value">${gs.isDailyQuiz ? 'Daily' : `Lvl ${gs.level}`}</div>
+              <div class="stat-label">${gs.isDailyQuiz ? 'Mode' : 'Level'}</div>
             </div>
           </div>
           
@@ -1555,7 +1718,9 @@ export class App {
           
           <div style="display: flex; gap: var(--space-md); width: 100%; max-width: 300px; margin-top: var(--space-lg);">
             <button class="btn btn-secondary btn-full" id="resultsHome">Home</button>
-            <button class="btn btn-primary btn-full" id="resultsRetry">Play Again</button>
+            ${canPlayNextDaily
+              ? `<button class="btn btn-primary btn-full" id="resultsNextDaily">Play ${nextDailyConfig.label} ›</button>`
+              : `<button class="btn btn-primary btn-full" id="resultsRetry">Play Again</button>`}
           </div>
         </div>
       </div>
@@ -1564,9 +1729,20 @@ export class App {
     this.navigateTo('results');
 
     document.getElementById('resultsHome').addEventListener('click', () => this.exitGame());
-    document.getElementById('resultsRetry').addEventListener('click', () => {
-      this.startGame(this.gameState.level, this.gameState.difficulty);
-    });
+    const nextDailyBtn = document.getElementById('resultsNextDaily');
+    if (nextDailyBtn) {
+      nextDailyBtn.addEventListener('click', () => this.startDailyQuiz(nextDailyDiff));
+    }
+    const retryBtn = document.getElementById('resultsRetry');
+    if (retryBtn) {
+      retryBtn.addEventListener('click', () => {
+        if (this.gameState.isDailyQuiz) {
+          this.startDailyQuiz(this.gameState.difficulty);
+        } else {
+          this.startGame(this.gameState.level, this.gameState.difficulty);
+        }
+      });
+    }
   }
 
   exitGame() {

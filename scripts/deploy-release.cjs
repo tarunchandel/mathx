@@ -50,12 +50,12 @@ async function deploy() {
     const releaseNotes = [
       {
         language: 'en-US',
-        text: 'MathX v1.0.8: Fixed rapid-tap double-submit issue in quiz mode.'
+        text: 'MathX v1.0.9: Added Daily Quiz mode (unlocked after completing all 10 stages).'
       }
     ];
 
     const releasePayload = {
-      name: '1.0.8',
+      name: '1.0.9',
       versionCodes: [String(versionCode)],
       status: 'completed',
       releaseNotes: releaseNotes,
@@ -92,7 +92,7 @@ async function deploy() {
       changesNotSentForReview: false,
     });
     console.log(`   Edit committed successfully! Status: ${commitRes.status}`);
-    console.log(`\n🎉 Successfully deployed MathX v1.0.8 (versionCode ${versionCode}) to Google Play Console on internal and closed (alpha) testing tracks!`);
+    console.log(`\n🎉 Successfully deployed MathX v1.0.9 (versionCode ${versionCode}) to Google Play Console on internal and closed (alpha) testing tracks!`);
 
   } catch (err) {
     console.error('Deployment error:', err.message);

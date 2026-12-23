@@ -3422,3 +3422,50 @@ body {
   from { opacity: 0; transform: translateY(-8px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* ===== Daily Quiz Node & Tier Pills ===== */
+.daily-quiz-node {
+  width: 300px;
+}
+.daily-quiz-badge {
+  font-size: var(--fs-xl);
+}
+.daily-quiz-modal-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  text-align: center;
+  margin-top: calc(-1 * var(--space-sm));
+  margin-bottom: var(--space-lg);
+}
+.daily-tier-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.daily-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  border: var(--border-subtle);
+  background: var(--surface-glass);
+  color: var(--text-secondary);
+}
+.daily-tier-pill.done {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: var(--success);
+}
+.daily-tier-pill.unlocked {
+  background: rgba(124, 58, 237, 0.16);
+  border-color: rgba(124, 58, 237, 0.45);
+  color: var(--text-primary);
+}
+.daily-tier-pill.locked {
+  opacity: 0.5;
+}
