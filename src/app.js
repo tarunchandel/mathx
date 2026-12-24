@@ -768,7 +768,7 @@ export class App {
       { key: 'energyDrink',     name: 'Energy Drink',      emoji: '⚡', desc: '+3s on Vibe Check timers (30 min).', vibeOnly: true },
       { key: 'turboTimer',      name: 'Turbo Timer',       emoji: '⏱️', desc: '+2s on GOAT Mode timers (30 min).', goatOnly: true },
       { key: 'plectrumPower',   name: 'Plectrum Power',    emoji: '🎼', desc: '2× plectrum drops in GOAT mode (1 hr).', goatOnly: true },
-      { key: 'timePause',       name: 'Time Pause',        emoji: '⏸️', desc: 'Pause the GOAT Mode timer (Legend Lvl 8+).', goatOnly: true, minLevel: 8 },
+      { key: 'timePause',       name: 'Time Pause',        emoji: '⏸️', desc: 'Pause the Vibe Check or GOAT Mode timer (Legend Lvl 8+).', timedOnly: true, minLevel: 8 },
     ].filter(p =>
       (inv[p.key] || 0) > 0 &&
       (!p.timedOnly || diffConfig.timer) &&
@@ -778,15 +778,17 @@ export class App {
       (!p.morningSunOnly || state.canUseMorningSun())
     );
 
-    const canUseLifetimePause = !!(state.get('lifetimePause') && difficulty === 'goat' && level >= 8);
+    const isTimedMode = difficulty === 'vibe' || difficulty === 'goat';
+    const canUseLifetimePause = !!(state.get('lifetimePause') && isTimedMode && level >= 8);
     const lifetimePauseDefaultOn = state.get('lifetimePauseEnabled') !== false;
+    const retirementTierLabel = difficulty === 'goat' ? 'Hard' : 'Medium';
     const lifetimePauseHTML = canUseLifetimePause ? `
       <label class="powerup-pick retirement-pick" data-lifetime-pause="1">
         <input type="checkbox" data-lifetime-pause="1" ${lifetimePauseDefaultOn ? 'checked' : ''}>
         <div class="powerup-pick-icon">🏖️</div>
         <div class="powerup-pick-info">
           <div class="powerup-pick-name">Lifetime Pause <span class="powerup-pick-count">· FREE</span></div>
-          <div class="powerup-pick-desc">Retirement Mode: start GOAT Mode with the timer paused. Enjoy maths at your own pace!</div>
+          <div class="powerup-pick-desc">Retirement Mode: timer starts paused &amp; all 10 questions are <b>${retirementTierLabel}</b> — zero easy ones!</div>
         </div>
       </label>
     ` : '';
@@ -836,13 +838,18 @@ export class App {
       if (startBtn) startBtn.disabled = true;
 
       const selected = {};
+      const retirementChecked = !!screen.querySelector('input[data-lifetime-pause="1"]:checked');
+      if (retirementChecked) selected.lifetimePause = true;
+
+      let mirrorSkipped = false;
       screen.querySelectorAll('input[type="checkbox"]:checked').forEach(cb => {
-        if (cb.dataset.lifetimePause) {
-          selected.lifetimePause = true;
-          return;
-        }
+        if (cb.dataset.lifetimePause) return;
         const k = cb.dataset.key;
         if (!k) return;
+        if (k === 'mirrorMirror' && retirementChecked) {
+          mirrorSkipped = true;
+          return;
+        }
         if (state.useItem(k)) { // consume only if still available
           selected[k] = true;
           if (k === 'coffeeBoosts') state.activateCoffeeBoost();
@@ -853,6 +860,9 @@ export class App {
           if (k === 'plectrumPower') state.activatePlectrumPower();
         }
       });
+      if (mirrorSkipped) {
+        this.showToast('🪞 Mirror Mirror saved — Retirement Mode locks difficulty!', 'gold');
+      }
       this._actuallyStartGame(level, difficulty, selected, options);
     };
   }
@@ -862,12 +872,19 @@ export class App {
     this.clearPendingTimers();
 
     const isDailyQuiz = !!options.isDailyQuiz;
-    let questions = generateQuestionSet(level);
+    const isTimedMode = difficulty === 'vibe' || difficulty === 'goat';
+    const lifetimePauseOwns = !!(state.get('lifetimePause') && isTimedMode && level >= 8);
+    const lifetimePauseActive = !!(lifetimePauseOwns && armed.lifetimePause);
+    const timePauseActive = !!(armed.timePause && isTimedMode && level >= 8);
+    const canPauseTimer = lifetimePauseOwns || timePauseActive;
+    const retirementTier = lifetimePauseActive ? (difficulty === 'goat' ? 'hard' : 'medium') : null;
+
+    let questions = generateQuestionSet(level, retirementTier ? { retirementTier } : {});
     const diffConfig = getDifficultyConfig(difficulty, level);
     const levelCfg = getLevelConfig(level);
 
-    // Mirror Mirror effect: simplifies questions across all ops and levels
-    if (armed.mirrorMirror) {
+    // Mirror Mirror effect: simplifies questions across all ops and levels (disabled in Retirement Mode)
+    if (armed.mirrorMirror && !retirementTier) {
       const fmt = (n) => (n < 0 ? `(${n})` : String(n));
       questions = questions.map(q => {
         if (q.operator === '+') {
@@ -915,10 +932,6 @@ export class App {
     const safetyPinHits = armed.safetyPins ? 1 : 0;
     const shieldWallHits = armed.shieldWall ? 2 : 0;
     const rewindTimeHits = armed.rewindTime ? 1 : 0;
-    const lifetimePauseOwns = !!(state.get('lifetimePause') && difficulty === 'goat' && level >= 8);
-    const lifetimePauseActive = !!(lifetimePauseOwns && armed.lifetimePause);
-    const timePauseActive = !!(armed.timePause && difficulty === 'goat' && level >= 8);
-    const canPauseTimer = lifetimePauseOwns || timePauseActive;
 
     this.gameState = {
       isDailyQuiz,
@@ -938,6 +951,7 @@ export class App {
       lifetimePauseActive,
       timePauseActive,
       canPauseTimer,
+      retirementTier,
       pauseUsed: lifetimePauseActive,
 
       // Armed powerup flags (tracked separately so stacked defenses never desync)
@@ -1080,7 +1094,7 @@ export class App {
       phoneFriendBtn = `<button class="btn btn-secondary btn-sm" id="btnPhoneFriend" style="margin-top: 6px; font-size: var(--fs-xs);">📞 Phone a Friend (Skip)</button>`;
     }
 
-    // Time Pause / Lifetime Pause toggle button (GOAT Mode, Legend Lvl 8+)
+    // Time Pause / Lifetime Pause toggle button (Vibe Check & GOAT Mode, Legend Lvl 8+)
     let pauseBtn = '';
     if (gs.canPauseTimer && diffConfig.timer) {
       const pauseLabel = gs.isTimerFrozen
@@ -1114,7 +1128,7 @@ export class App {
       <div class="game-header">
         <div class="game-top-bar">
           <button class="game-close-btn" id="gameCloseBtn">✕</button>
-          <div class="game-level-badge">${gs.isDailyQuiz ? 'DAILY' : `LVL ${gs.level}`} · ${gs.diffConfig.label}</div>
+          <div class="game-level-badge">${gs.isDailyQuiz ? 'DAILY' : `LVL ${gs.level}`} · ${gs.diffConfig.label}${gs.retirementTier ? ` · ${gs.retirementTier === 'hard' ? 'HARD' : 'MEDIUM'}` : ''}</div>
           ${diffConfig.timer ? `<div class="${timerClasses.join(' ')}" id="gameTimer">${timerText}</div>` : '<div></div>'}
         </div>
         <div class="game-progress">
@@ -1963,7 +1977,9 @@ export class App {
           ` : ''}
           ${gs.pauseUsed ? `
             <div style="font-size: var(--fs-xs); color: var(--accent-gold); margin-top: 2px;">
-              ${gs.lifetimePauseOwns ? '🏖️ Retirement Mode — zero clock pressure' : '⏸️ Time Pause used this set'}
+              ${gs.retirementTier
+                ? `🏖️ Retirement Mode · ${gs.retirementTier === 'hard' ? 'Hard' : 'Medium'} Set — zero clock pressure`
+                : (gs.lifetimePauseOwns ? '🏖️ Retirement Mode — zero clock pressure' : '⏸️ Time Pause used this set')}
             </div>
           ` : ''}
           
@@ -2270,8 +2286,8 @@ export class App {
       state.set('lifetimePauseEnabled', nextEnabled);
       this.showToast(
         nextEnabled
-          ? '🏖️ Retirement Mode ON — GOAT Mode starts paused!'
-          : '⏱️ Retirement Mode OFF — timer runs normally unless you tap Pause.',
+          ? '🏖️ Retirement Mode ON — Vibe Check (Medium) & GOAT (Hard) start paused!'
+          : '⏱️ Retirement Mode OFF — timers run normally unless you tap Pause.',
         nextEnabled ? 'gold' : 'success'
       );
       if (state.get('soundEffects')) SFX.shopBuy();
@@ -2770,7 +2786,7 @@ export class App {
       } else if (item.key === 'streakFreezes') {
         actionBtn = '<span style="font-size: 11px; color: var(--accent); font-weight: 600;">Auto-protects</span>';
       } else if (item.key === 'timePause') {
-        actionBtn = '<span style="font-size: 11px; color: var(--accent); font-weight: 600;">GOAT Lvl 8+</span>';
+        actionBtn = '<span style="font-size: 11px; color: var(--accent); font-weight: 600;">Vibe/GOAT Lvl 8+</span>';
       }
 
       return `
@@ -2849,8 +2865,8 @@ export class App {
           state.set('lifetimePauseEnabled', nextEnabled);
           this.showToast(
             nextEnabled
-              ? '🏖️ Retirement Mode ON — GOAT Mode starts paused!'
-              : '⏱️ Retirement Mode OFF — timer runs normally unless you pause.',
+              ? '🏖️ Retirement Mode ON — Vibe Check (Medium) & GOAT (Hard) start paused!'
+              : '⏱️ Retirement Mode OFF — timers run normally unless you pause.',
             nextEnabled ? 'gold' : 'success'
           );
           this.refreshProfile();

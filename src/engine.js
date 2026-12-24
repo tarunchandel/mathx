@@ -53,17 +53,149 @@ function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
+function pickNonRoundInt(min, max, { avoidMultiplesOf = [], avoidValues = [] } = {}) {
+  for (let i = 0; i < 60; i++) {
+    const n = randInt(min, max);
+    if (avoidValues.includes(n)) continue;
+    if (avoidMultiplesOf.some(m => n % m === 0)) continue;
+    return n;
+  }
+  const fallback = randInt(min, max);
+  return fallback % 10 === 0 ? fallback + 3 : fallback;
+}
+
 /**
  * Generate a single question for a specific operation at a given level
+ * When options.retirementTier is 'medium' (Vibe Check) or 'hard' (GOAT Mode),
+ * guarantees no easy questions are generated.
  */
-function generateQuestionForOp(level, op) {
+function generateQuestionForOp(level, op, options = {}) {
   const config = LEVEL_CONFIG[level] || LEVEL_CONFIG[10];
+  const tier = options.retirementTier || null;
   let a, b, answer;
   let retries = 0;
 
   do {
     retries++;
     if (retries > 50) break;
+
+    if (tier === 'medium' || tier === 'hard') {
+      const isHard = tier === 'hard';
+      const isLvl10 = level >= 10;
+
+      switch (op) {
+        case '+':
+          if (isHard) {
+            if (isLvl10) {
+              a = pickNonRoundInt(1234, 9876, { avoidMultiplesOf: [10] });
+              b = pickNonRoundInt(1123, 8987, { avoidMultiplesOf: [10] });
+            } else {
+              a = pickNonRoundInt(347, 989, { avoidMultiplesOf: [10] });
+              b = pickNonRoundInt(258, 989, { avoidMultiplesOf: [10] });
+            }
+            if (config.allowDecimals && Math.random() < 0.4) {
+              a = round2(a + pickRandom([0.25, 0.5, 0.75]));
+              b = round2(b + pickRandom([0.25, 0.5, 0.75]));
+            }
+            if (config.allowNegatives && Math.random() < 0.35) {
+              a = -a;
+            }
+          } else {
+            // medium (Vibe Check)
+            if (isLvl10) {
+              a = pickNonRoundInt(250, 2999, { avoidMultiplesOf: [10] });
+              b = pickNonRoundInt(150, 1999, { avoidMultiplesOf: [10] });
+            } else {
+              a = pickNonRoundInt(125, 899, { avoidMultiplesOf: [10] });
+              b = pickNonRoundInt(115, 799, { avoidMultiplesOf: [10] });
+            }
+            if (config.allowDecimals && Math.random() < 0.3) {
+              a = round2(a + pickRandom([0.25, 0.5, 0.75]));
+              b = round2(b + pickRandom([0.25, 0.5, 0.75]));
+            }
+            if (config.allowNegatives && Math.random() < 0.25) {
+              a = -a;
+            }
+          }
+          answer = round2(a + b);
+          if (Math.abs(answer) < (isHard ? 100 : 40)) {
+            answer = undefined;
+          }
+          break;
+
+        case '-':
+          if (isHard) {
+            if (isLvl10) {
+              a = pickNonRoundInt(1500, 9989, { avoidMultiplesOf: [10] });
+              b = pickNonRoundInt(1111, config.allowNegatives ? 9989 : a - 250, { avoidMultiplesOf: [10] });
+            } else {
+              a = pickNonRoundInt(512, 999, { avoidMultiplesOf: [10] });
+              b = pickNonRoundInt(217, a - 89, { avoidMultiplesOf: [10] });
+            }
+            if (config.allowDecimals && Math.random() < 0.4) {
+              a = round2(a + pickRandom([0.25, 0.5, 0.75]));
+              b = round2(b + pickRandom([0.25, 0.5]));
+            }
+          } else {
+            // medium (Vibe Check)
+            if (isLvl10) {
+              a = pickNonRoundInt(400, 3999, { avoidMultiplesOf: [10] });
+              b = pickNonRoundInt(150, config.allowNegatives ? 3999 : a - 75, { avoidMultiplesOf: [10] });
+            } else {
+              a = pickNonRoundInt(250, 999, { avoidMultiplesOf: [10] });
+              b = pickNonRoundInt(111, a - 45, { avoidMultiplesOf: [10] });
+            }
+            if (config.allowDecimals && Math.random() < 0.3) {
+              a = round2(a + pickRandom([0.25, 0.5, 0.75]));
+              b = round2(b + pickRandom([0.25, 0.5]));
+            }
+          }
+          answer = round2(a - b);
+          if (Math.abs(answer) < (isHard ? 100 : 40)) {
+            answer = undefined;
+          }
+          break;
+
+        case '×':
+          if (isHard) {
+            if (Math.random() < 0.55) {
+              // 3-digit × non-trivial 2-digit (no ×10, ×11, ×20)
+              a = pickNonRoundInt(112, isLvl10 ? 699 : 499, { avoidMultiplesOf: [10] });
+              b = pickNonRoundInt(12, isLvl10 ? 39 : 29, { avoidMultiplesOf: [10, 11] });
+            } else {
+              // Big 2-digit × 2-digit (no multiples of 10 or 11)
+              a = pickNonRoundInt(23, 99, { avoidMultiplesOf: [10, 11] });
+              b = pickNonRoundInt(23, 99, { avoidMultiplesOf: [10, 11] });
+            }
+          } else {
+            // medium (Vibe Check) — no trivial ×2, ×3, ×5, ×10, ×11
+            if (Math.random() < 0.5) {
+              a = pickNonRoundInt(12, 49, { avoidMultiplesOf: [10] });
+              b = pickNonRoundInt(12, 29, { avoidMultiplesOf: [10, 11] });
+            } else {
+              a = pickNonRoundInt(103, isLvl10 ? 399 : 299, { avoidMultiplesOf: [10] });
+              b = pickRandom([4, 6, 7, 8, 9, 12]);
+            }
+          }
+          answer = a * b;
+          break;
+
+        case '÷':
+          if (isHard) {
+            b = isLvl10
+              ? pickRandom([12, 13, 14, 16, 17, 18, 19, 21, 23, 24])
+              : pickRandom([7, 8, 9, 12, 13, 14, 15, 16, 17, 18, 19]);
+            answer = pickNonRoundInt(isLvl10 ? 43 : 27, isLvl10 ? 199 : 149, { avoidMultiplesOf: [10] });
+          } else {
+            // medium (Vibe Check) — no ÷2, ÷5, ÷10
+            b = pickRandom([6, 7, 8, 9, 12, 13, 14]);
+            answer = pickNonRoundInt(14, isLvl10 ? 99 : 79, { avoidMultiplesOf: [10] });
+          }
+          a = answer * b;
+          break;
+      }
+      continue;
+    }
 
     switch (op) {
       case '+':
@@ -142,16 +274,17 @@ function generateQuestionForOp(level, op) {
     answer: typeof answer === 'number' ? round2(answer) : answer,
     display: questionStr,
     operations: [op],
+    ...(tier ? { retirementTier: tier } : {}),
   };
 }
 
 /**
  * Generate a single question based on level config (mixed ops)
  */
-function generateQuestion(level) {
+function generateQuestion(level, options = {}) {
   const config = LEVEL_CONFIG[level] || LEVEL_CONFIG[10];
   const op = pickRandom(config.ops);
-  return generateQuestionForOp(level, op);
+  return generateQuestionForOp(level, op, options);
 }
 
 function formatQuestion(a, op, b) {
@@ -165,7 +298,7 @@ function formatQuestion(a, op, b) {
 /**
  * Generate a set of 10 questions ensuring mixed operations
  */
-function generateQuestionSet(level) {
+function generateQuestionSet(level, options = {}) {
   const config = LEVEL_CONFIG[level] || LEVEL_CONFIG[10];
   const questions = [];
   const opsUsed = new Set();
@@ -177,14 +310,14 @@ function generateQuestionSet(level) {
     if (i < requiredOps.length) {
       let retries = 0;
       do {
-        q = generateQuestion(level);
+        q = generateQuestion(level, options);
         retries++;
       } while (q.operator !== requiredOps[i] && retries < 20);
       if (q.operator !== requiredOps[i]) {
-        q = generateQuestion(level);
+        q = generateQuestionForOp(level, requiredOps[i], options);
       }
     } else {
-      q = generateQuestion(level);
+      q = generateQuestion(level, options);
     }
     questions.push(q);
     opsUsed.add(q.operator);

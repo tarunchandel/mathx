@@ -50,12 +50,12 @@ async function deploy() {
     const releaseNotes = [
       {
         language: 'en-US',
-        text: 'MathX v1.0.10: Added Time Pause power-up and Lifetime Pause (Retirement Mode) for GOAT Mode (Legend levels 8+).'
+        text: 'MathX v1.0.11: Bug fixes and improvements.'
       }
     ];
 
     const releasePayload = {
-      name: '1.0.10',
+      name: '1.0.11',
       versionCodes: [String(versionCode)],
       status: 'completed',
       releaseNotes: releaseNotes,
@@ -92,7 +92,7 @@ async function deploy() {
       changesNotSentForReview: false,
     });
     console.log(`   Edit committed successfully! Status: ${commitRes.status}`);
-    console.log(`\n🎉 Successfully deployed MathX v1.0.10 (versionCode ${versionCode}) to Google Play Console on internal and closed (alpha) testing tracks!`);
+    console.log(`\n🎉 Successfully deployed MathX v1.0.11 (versionCode ${versionCode}) to Google Play Console on internal and closed (alpha) testing tracks!`);
 
   } catch (err) {
     console.error('Deployment error:', err.message);
